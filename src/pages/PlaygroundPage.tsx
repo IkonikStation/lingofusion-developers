@@ -796,7 +796,7 @@ export function PlaygroundPage({
     () =>
       musicModels.map((model) => ({
         id: model.model,
-        label: model.model,
+        label: model.model === "LingoFusion Music" ? "Aurora" : model.model,
         icon: <Music className="h-3.5 w-3.5 shrink-0 text-neutral-400" />,
       })),
     [],
