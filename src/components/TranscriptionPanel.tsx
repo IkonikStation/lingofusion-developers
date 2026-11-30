@@ -111,7 +111,7 @@ export function TranscriptionPanel({onBalance,onSignIn,initialModel}:{onBalance:
   // Recover an existing session on reload without dispatching new provider work.
   useEffect(()=>{if(pending)void recover();},[]);
   function download(){const u=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download='transcript.txt';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
-  return <section className="playground-workspace playground-transcription mt-5 rounded-2xl border border-neutral-200 bg-white dark:border-white/10 dark:bg-neutral-900/70" aria-label="Transcription workspace">
+  return <section className="playground-workspace playground-transcription" aria-label="Transcription workspace">
     <div className="flex flex-wrap items-end gap-4 border-b border-neutral-200 p-5 dark:border-white/10">
       <label className="flex min-w-60 flex-col gap-2 text-xs text-neutral-600 dark:text-neutral-300">Model<select aria-label="Transcription model" value={model} disabled={busy||!!pending} onChange={e=>{setModel(e.target.value);setReceipt(null);setError('');}} className="h-10 rounded-lg border border-neutral-300 bg-white px-3 text-sm text-neutral-950 dark:border-white/15 dark:bg-neutral-950 dark:text-white">{transcriptionModels.map(m=><option key={m.model}>{m.model}</option>)}</select></label>
       <span className="pb-3 text-xs text-neutral-500">${live?'0.03':'0.01'} / minute</span>
