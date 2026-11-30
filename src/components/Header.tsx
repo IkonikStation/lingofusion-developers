@@ -145,7 +145,7 @@ export function Header({
           <button
             type="button"
             onClick={() => navigate("Overview")}
-            className="group flex items-center gap-2.5 text-left transition"
+            className="site-header-brand group flex items-center gap-2.5 text-left transition"
           >
             <img
               src={`${import.meta.env.BASE_URL}assets/lingofusion-logo-square.png`}

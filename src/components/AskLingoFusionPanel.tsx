@@ -86,7 +86,7 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
   }
 
   return (
-    <section className="mt-5 overflow-hidden rounded-2xl border border-neutral-200 bg-white dark:border-white/10 dark:bg-neutral-900" aria-label={model}>
+    <section className="playground-workspace playground-chat mt-5 overflow-hidden rounded-2xl border border-neutral-200 bg-white dark:border-white/10 dark:bg-neutral-900" aria-label={model}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 p-5 dark:border-white/10">
         <div>
           <h2 className="font-semibold">{model}</h2>

@@ -1898,7 +1898,7 @@ export function PlaygroundPage({
   return (
     <section className="playground mx-auto max-w-5xl py-1 sm:py-3" aria-labelledby="playground-heading">
       {/* Page title and wallet */}
-      <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
+      <div className="playground-header flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
         <div className="flex items-center gap-3.5">
           <div>
             <h1 id="playground-heading" className="text-3xl font-semibold tracking-tight text-neutral-950 dark:text-white">
@@ -2465,7 +2465,18 @@ export function PlaygroundPage({
           document.body,
         )}
 
-      <nav className="playground-modes mt-7 flex overflow-x-auto gap-1 border-b border-neutral-200 pb-3 dark:border-white/10" aria-label="Playground mode">
+      <nav className="playground-modes" aria-label="Playground mode">
+        <label className="playground-mobile-mode">
+          <span>Workspace</span>
+          <select
+            aria-label="Playground mode"
+            value={mode}
+            onChange={(event) => setMode(event.target.value as typeof mode)}
+          >
+            {PLAYGROUND_MODES.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        <div className="playground-mode-tabs">
         {PLAYGROUND_MODES.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -2473,22 +2484,23 @@ export function PlaygroundPage({
             aria-pressed={mode === id}
             data-testid={`playground-mode-${id}`}
             onClick={() => setMode(id)}
-            className={`inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-medium transition ${mode === id ? "bg-neutral-950 text-white dark:bg-white dark:text-neutral-950" : "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950 dark:text-neutral-400 dark:hover:bg-white/5 dark:hover:text-white"}`}
+            className="inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition"
           >
-            <Icon className="h-4 w-4 shrink-0" />
+            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
             {label}
           </button>
         ))}
+        </div>
       </nav>
 
       {/* Workspace: configuration above the input and output. */}
       {mode === "ask" ? <AskLingoFusionPanel key={activeUserId} onBalance={updateBalance} onSignIn={onOpenAuth} /> : mode === "transcription" ? <TranscriptionPanel key={activeUserId} initialModel={requestedModel ?? undefined} onBalance={updateBalance} onSignIn={onOpenAuth} /> : (
-      <div className="playground-workspace mt-5 rounded-2xl border border-neutral-200/90 bg-white shadow-sm dark:border-white/10 dark:bg-neutral-900/70">
+      <div className="playground-workspace mt-5 rounded-2xl border border-neutral-200/90 bg-white dark:border-white/10 dark:bg-neutral-900/70">
         {/* Control Bar: Language Pair → Modality & Model → Options & Run */}
-        <div className="playground-toolbar rounded-t-2xl border-b border-neutral-200/80 bg-neutral-50/60 p-4 dark:border-white/10 dark:bg-white/[0.02] sm:p-5">
+        <div className="playground-toolbar rounded-t-2xl border-b border-neutral-200/80 p-4 dark:border-white/10 sm:p-5">
           <div className="playground-configuration flex flex-col gap-4">
             {/* Left column: language pair on top (text/image only), mode + model below */}
-            <div className="flex min-w-0 flex-col gap-3">
+            <div className="playground-settings flex min-w-0 flex-col gap-3">
               {/* Language pair: source ⇄ target (only shown for text & image modes) */}
               {(mode === "text" || mode === "image") && (
                 <div className="playground-languages grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2">
@@ -2528,7 +2540,7 @@ export function PlaygroundPage({
               )}
 
               {/* Model selector + live pricing */}
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="playground-model-settings flex flex-wrap items-center gap-2.5">
                 {/* Model Picker (searchable, with icons + live pricing) */}
                 <Picker
                   className="w-full sm:w-56"
@@ -2620,7 +2632,7 @@ export function PlaygroundPage({
                       />
                     </div>
 
-                    <span className="hidden font-sans tabular-nums text-[11px] text-neutral-500 md:inline dark:text-neutral-400">
+                    <span className="playground-rate font-sans tabular-nums text-[11px] text-neutral-500 dark:text-neutral-400">
                       ${((dubbingModels.find((model) => model.model === selectedDubbingModel)?.priceUsd) ?? 0).toFixed(2)} / min
                     </span>
                     <span className="basis-full text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
@@ -2653,7 +2665,7 @@ export function PlaygroundPage({
                       </div>
                     )}
 
-                    <span className="hidden font-sans tabular-nums text-[11px] text-neutral-500 md:inline dark:text-neutral-400">
+                    <span className="playground-rate font-sans tabular-nums text-[11px] text-neutral-500 dark:text-neutral-400">
                       ${(activeModel.input_per_million * (speedMode === "ultrafast" ? 6 : speedMode === "fast" ? 1.5 : 1)).toFixed(2)}/M in · $
                       {(activeModel.output_per_million * (speedMode === "ultrafast" ? 6 : speedMode === "fast" ? 1.5 : 1)).toFixed(2)}/M out
                     </span>
@@ -2709,7 +2721,7 @@ export function PlaygroundPage({
                       </div>
                     )}
 
-                    <span className="hidden font-sans tabular-nums text-[11px] text-neutral-500 md:inline dark:text-neutral-400">
+                    <span className="playground-rate font-sans tabular-nums text-[11px] text-neutral-500 dark:text-neutral-400">
                       ${ttsModels.find((model) => model.model === selectedVoiceModel)?.priceUsd?.toFixed(2)} / 1K chars
                     </span>
                   </>
@@ -2726,7 +2738,7 @@ export function PlaygroundPage({
                       <span>Instrumental</span>
                     </label>
 
-                    <span className="hidden font-sans tabular-nums text-[11px] text-neutral-500 md:inline dark:text-neutral-400">
+                    <span className="playground-rate font-sans tabular-nums text-[11px] text-neutral-500 dark:text-neutral-400">
                       $0.10 / song
                     </span>
                   </>
@@ -3252,7 +3264,7 @@ export function PlaygroundPage({
             /* Music Generation Layout */
             <>
               {/* Left Pane: Prompt Input */}
-              <div className="flex flex-col border-b border-neutral-200/70 p-4 dark:border-white/10 sm:p-5 lg:border-r lg:border-b-0">
+              <div className="flex flex-col p-4 sm:p-5">
                 <div className="mb-2.5 flex items-center justify-between">
                   <label
                     htmlFor="playground-music-input"
@@ -3578,7 +3590,7 @@ export function PlaygroundPage({
             /* Dubbing Studio Layout */
             <>
               {/* Left Pane: Media Upload & Source Preview */}
-              <div className="flex flex-col border-b border-neutral-200/70 p-4 dark:border-white/10 sm:p-5 lg:border-r lg:border-b-0">
+              <div className="flex flex-col p-4 sm:p-5">
                 <div className="mb-2.5 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <label
@@ -3813,7 +3825,7 @@ export function PlaygroundPage({
           )}
         </div>
         {mode === "text" && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-200/80 px-4 py-3 dark:border-white/10 sm:px-5">
+          <div className="playground-footer flex flex-wrap items-center justify-between gap-3 border-t border-neutral-200/80 px-4 py-3 dark:border-white/10 sm:px-5">
             <button
               ref={extraInputHelpRef}
               type="button"

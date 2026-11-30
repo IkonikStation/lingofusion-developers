@@ -1011,13 +1011,6 @@ a {
 .site-header button { flex-shrink: 0; white-space: nowrap; }
 .site-header > div > div { min-width: 0; }
 .picker-panel { max-width: calc(100vw - 4rem); }
-.playground-modes { overflow-x: auto; scrollbar-width: thin; }
-.playground-panes > div { min-width: 0; }
-.playground-panes [contenteditable] { min-height: 18rem; overflow-wrap: anywhere; }
-.playground-panes [data-testid$="output-box"] { min-height: 18rem; }
-.playground-workspace .picker > button { min-height: 44px; }
-.playground-actions > button { min-height: 44px; min-width: 140px; }
-.playground-languages { max-width: 36rem; }
 
 @media (max-width: 1023px) {
   #site-navigation { width: min(20rem, calc(100vw - 3rem)); padding-bottom: env(safe-area-inset-bottom); }
@@ -1036,20 +1029,6 @@ a {
   .site-main :where(h1) { font-size: clamp(1.75rem, 8vw, 2.25rem); line-height: 1.15; }
   .site-main :where(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]) { min-width: 0; max-width: 100%; }
   [contenteditable="true"] { font-size: 16px; }
-  .playground-wallet { gap: 8px; }
-  .playground-wallet > div { flex: 1; justify-content: center; }
-  .playground-wallet > button { flex: 1; }
-  .playground-modes { margin-top: 24px; gap: 4px; }
-  .playground-modes button { flex-direction: column; gap: 6px; flex: 1 0 auto; padding: 10px; font-size: 12px; }
-  .playground-toolbar { padding: 16px 12px; }
-  .playground-languages { gap: 6px; }
-  .playground-languages .picker > button { padding-inline: 10px; gap: 4px; }
-  .playground-languages > button { align-self: end; min-width: 40px; }
-  .playground-actions > button { flex: 1; }
-  .playground-panes [contenteditable],
-  .playground-panes [data-testid$="output-box"] { min-height: 12rem; }
-  .playground-panes > div { padding: 20px 16px; }
-  .playground-panes audio { width: 100%; min-width: 0; }
   [role="dialog"]:not(.fixed) { max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; }
   .subscriptions-page { margin-inline: -16px; }
   .subscriptions-page .subscription-hero { padding-top: 24px; }
@@ -1057,15 +1036,132 @@ a {
 }
 
 @media (max-width: 359px) {
-  .playground-modes button { padding-inline: 7px; font-size: 11px; }
   .site-header > div { gap: 6px; padding-inline: 8px; }
   .site-header > div > div { gap: 4px; }
   .site-header button[aria-label] { min-width: 36px; }
+  .site-header-brand { gap: 6px; }
+  .site-header-brand img { width: 24px; height: 24px; }
+  .site-header-brand > div > span:first-child { font-size: 12px; }
+  .site-header select[aria-label="Color theme"] { width: 74px; padding-inline: 6px; font-size: 12px; }
 }
 
-@media (min-width: 1280px) {
-  .playground-configuration { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 24px; }
+/* Playground: one quiet workspace, with controls that adapt to available room. */
+.playground {
+  --playground-line: #e5e5e5;
+  --playground-surface: #fafafa;
+  --playground-ink: #171717;
+  --playground-muted: #737373;
+}
+.dark .playground {
+  --playground-line: #2d2d2d;
+  --playground-surface: #161616;
+  --playground-ink: #f5f5f5;
+  --playground-muted: #a3a3a3;
+}
+.playground-header { gap: 20px 32px; }
+.playground-header h1 { font-size: 28px; line-height: 1.2; letter-spacing: -.035em; }
+.playground-header p { margin-top: 8px; max-width: 34rem; }
+.playground-wallet { gap: 8px; }
+.playground-wallet > div { background: transparent; border-color: var(--playground-line); border-radius: 10px; }
+.playground-wallet > button { border-radius: 10px; box-shadow: none; }
+.playground-modes { margin-top: 28px; border-bottom: 1px solid var(--playground-line); }
+.playground-mode-tabs { display: flex; flex-wrap: wrap; column-gap: 20px; }
+.playground-mode-tabs button {
+  position: relative;
+  padding: 12px 0 15px;
+  color: var(--playground-muted);
+  border-radius: 0;
+}
+.playground-mode-tabs button:hover,
+.playground-mode-tabs button[aria-pressed="true"] { color: var(--playground-ink); }
+.playground-mode-tabs button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  inset-inline: 0;
+  height: 2px;
+  background: currentColor;
+}
+.playground-mobile-mode { display: none; }
+.playground-workspace { border-color: var(--playground-line); border-radius: 14px; box-shadow: none; }
+.playground-toolbar { padding: 20px; background: transparent; border-color: var(--playground-line); }
+.playground-configuration { gap: 16px; }
+.playground-settings { gap: 16px; }
+.playground-languages { max-width: 36rem; gap: 10px; }
+.playground-languages > button { height: 44px; width: 36px; border-color: transparent; background: transparent; }
+.playground-workspace .picker > button,
+.playground-model-settings select,
+.playground-actions button[aria-haspopup="dialog"] {
+  min-height: 44px;
+  border-radius: 9px;
+  border-color: var(--playground-line);
+  box-shadow: none;
+  font-weight: 500;
+}
+.playground-workspace .picker > button[aria-expanded="true"] { border-color: var(--playground-ink); }
+.dark .playground-workspace .picker > button { background-color: #101010; }
+.playground-workspace .picker > button > span { font-weight: 500; }
+.playground-model-settings select { max-width: 100%; padding-inline: 10px; }
+.playground-model-settings > .picker { flex: 1 1 210px; max-width: 17rem; }
+.playground-rate { flex-basis: 100%; line-height: 1.6; }
+.playground-actions { padding-top: 16px; border-color: var(--playground-line); gap: 8px; }
+.playground-actions > button { min-height: 44px; min-width: 128px; border-radius: 9px; box-shadow: none; }
+.playground-actions button[aria-haspopup="dialog"] { white-space: nowrap; }
+.playground-panes > div { min-width: 0; padding: 24px; }
+.playground-panes > div:nth-child(even) { background: var(--playground-surface); border-bottom-right-radius: 14px; }
+.playground-panes > div > div:first-child { min-height: 28px; margin-bottom: 12px; gap: 12px; }
+.playground-panes > div > div:first-child button { min-height: 32px; padding-inline: 4px; }
+.playground-panes [contenteditable] { min-height: 19rem; overflow-wrap: anywhere; }
+.playground-panes [data-testid$="output-box"] { min-height: 19rem; overflow-wrap: anywhere; }
+.playground-panes audio { width: 100%; min-width: 0; }
+.playground-footer { padding: 12px 20px; border-color: var(--playground-line); }
+.playground-footer > button { min-height: 32px; line-height: 1.6; }
+.playground-chat textarea { min-height: 12rem; font-size: 16px; line-height: 1.75; }
+.playground-transcription > div:first-child label { min-width: 0; width: min(100%, 20rem); }
+.playground :where(button, select, textarea, [contenteditable="true"]):focus-visible {
+  outline: 2px solid var(--playground-ink);
+  outline-offset: 3px;
+}
+@media (min-width: 768px) {
+  .playground-configuration { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 20px; }
   .playground-actions { width: auto; border-top: 0; padding-top: 0; }
+}
+@media (max-width: 767px) {
+  .playground-header h1 { font-size: 26px; }
+  .playground-wallet > div { flex: 1; justify-content: center; }
+  .playground-wallet > button { flex: 1; }
+  .playground-modes { margin-top: 24px; padding-bottom: 16px; }
+  .playground-mode-tabs { display: none; }
+  .playground-mobile-mode { display: flex; align-items: center; gap: 16px; color: var(--playground-muted); font-size: 12px; }
+  .playground-mobile-mode select {
+    min-width: 0;
+    min-height: 44px;
+    flex: 1;
+    padding: 0 12px;
+    border: 1px solid var(--playground-line);
+    border-radius: 9px;
+    background: var(--playground-surface);
+    color: var(--playground-ink);
+    font-size: 16px;
+  }
+  .playground-workspace { margin-top: 16px; }
+  .playground-toolbar { padding: 16px; }
+  .playground-model-settings > .picker { flex: 1 1 100%; max-width: none; }
+  .playground-model-settings select { font-size: 16px; }
+  .playground-model-settings label { min-height: 44px; }
+  .playground-languages { gap: 4px; }
+  .playground-languages .picker > button { padding-inline: 10px; gap: 4px; }
+  .playground-languages > button { width: 36px; }
+  .playground .picker-search-input { font-size: 16px; }
+  .playground [role="option"] { min-height: 44px; }
+  .playground-actions > button { flex: 1; }
+  .playground-panes > div { padding: 20px 16px; }
+  .playground-panes [contenteditable],
+  .playground-panes [data-testid$="output-box"] { min-height: 12rem; }
+  .playground-footer { padding-inline: 16px; }
+  .playground-chat > div:first-child, .playground-chat form,
+  .playground-transcription > div:first-child { padding: 16px; }
+  .playground-chat form button[type="submit"] { width: 100%; min-height: 44px; }
 }
 
 /* Wallet funding and gifting share a compact, readable checkout preview. */
