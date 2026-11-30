@@ -6,12 +6,6 @@ import { waitForDubbing } from "../data/dubbingApi";
 import { usePromotion } from "../data/promotion";
 import {
   Activity,
-  ArrowUpRight,
-  BookOpen,
-  Languages,
-  MessageSquare,
-  PanelRightClose,
-  PanelRightOpen,
   AlertCircle,
   ArrowRightLeft,
   Check,
@@ -54,7 +48,7 @@ import { countTokens } from "../lib/tokenizer";
 import { LiveMarkdownEditor } from "../components/LiveMarkdownEditor";
 import { MarkdownView } from "../components/MarkdownView";
 import { ModelThumb } from "../components/shared/FormFields";
-import { Picker, SwitchRow } from "../components/shared/Picker";
+import { Picker, Popover, SwitchRow } from "../components/shared/Picker";
 import {
   browserApi,
   DEFAULT_EDGE_GATEWAY_URL,
@@ -197,7 +191,6 @@ export function PlaygroundPage({
   unlimitedBalance = false,
   onBalanceChange,
   onOpenAuth,
-  onNavigate,
 }: {
   onOpenDashboard?: () => void;
   onOpenAuth?: () => void;
@@ -371,52 +364,14 @@ export function PlaygroundPage({
     return q === "image" ? "image" : "text";
   });
   const PLAYGROUND_MODES = [
-    { id: "ask" as const, label: "Ask LingoFusion", title: "Ask LingoFusion", icon: MessageSquare },
-    { id: "text" as const, label: "Translation", title: "Text translation", icon: Languages },
-    { id: "image" as const, label: "Image", title: "Image translation", icon: ImageIcon },
-    { id: "voice" as const, label: "Voice", title: "Voice synthesis", icon: Volume2 },
-    { id: "music" as const, label: "Music", title: "Music generation", icon: Music },
-    { id: "dubbing" as const, label: "Dubbing", title: "Media dubbing", icon: Clapperboard },
-    { id: "transcription" as const, label: "Transcription", title: "Transcription", icon: Mic },
+    { id: "ask" as const, label: "Ask LingoFusion", icon: FileText },
+    { id: "text" as const, label: "Text", icon: FileText },
+    { id: "image" as const, label: "Image", icon: ImageIcon },
+    { id: "voice" as const, label: "Voice", icon: Volume2 },
+    { id: "music" as const, label: "Music", icon: Music },
+    { id: "dubbing" as const, label: "Dubbing", icon: Clapperboard },
+    { id: "transcription" as const, label: "Transcription", icon: Mic },
   ];
-
-  const currentMode = PLAYGROUND_MODES.find((item) => item.id === mode)!;
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const settingsPanelRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    const wideScreen = window.matchMedia("(min-width: 1200px)");
-    const closeOnDesktop = () => { if (wideScreen.matches) setSettingsOpen(false); };
-    wideScreen.addEventListener("change", closeOnDesktop);
-    return () => wideScreen.removeEventListener("change", closeOnDesktop);
-  }, []);
-
-  useEffect(() => {
-    if (!settingsOpen) return;
-    const previousFocus = document.activeElement as HTMLElement | null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const panel = settingsPanelRef.current;
-    const focusable = () => Array.from(panel?.querySelectorAll<HTMLElement>('button, select, input, summary, [tabindex="0"]') ?? [])
-      .filter((element) => element.getClientRects().length > 0 && !element.matches(':disabled'));
-    const frame = requestAnimationFrame(() => focusable()[0]?.focus());
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && panel?.querySelector('.picker > button[aria-expanded="true"]')) return;
-      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setSettingsOpen(false); }
-      if (event.key !== "Tab") return;
-      const elements = focusable();
-      const first = elements[0], last = elements[elements.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-    };
-    panel?.addEventListener("keydown", onKeyDown);
-    return () => {
-      cancelAnimationFrame(frame);
-      document.body.style.overflow = previousOverflow;
-      panel?.removeEventListener("keydown", onKeyDown);
-      previousFocus?.focus({ preventScroll: true });
-    };
-  }, [settingsOpen]);
 
   // Dubbing studio state
   const [selectedDubbingModel, setSelectedDubbingModel] = useState<string>("LingoFusion Dubbing");
@@ -1941,17 +1896,26 @@ export function PlaygroundPage({
   };
 
   return (
-    <section className="playground" aria-labelledby="playground-heading">
+    <section className="playground mx-auto max-w-5xl py-1 sm:py-3" aria-labelledby="playground-heading">
       {/* Page title and wallet */}
       <div className="playground-header flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
-        <div className="playground-title">
-          <span className="playground-brand-mark"><Languages aria-hidden="true" /></span>
+        <div className="flex items-center gap-3.5">
           <div>
-            <span className="playground-eyebrow">LingoFusion</span>
-            <h1 id="playground-heading">Playground</h1>
+            <h1 id="playground-heading" className="text-3xl font-semibold tracking-tight text-neutral-950 dark:text-white">
+              Playground
+            </h1>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-neutral-500 dark:text-neutral-400">
+              {mode === "ask" ? "Ask questions, get explanations, and continue the conversation." : mode === "transcription" ? "Upload a recording or transcribe live audio into text." : mode === "image"
+                ? "Upload an image or paste a URL, then translate the text inside it."
+                : mode === "voice"
+                  ? "Select a voice model, enter text, and generate speech."
+                  : mode === "music"
+                    ? "Select a music model, enter a prompt, and compose tracks."
+                    : mode === "dubbing"
+                      ? "Upload an audio or video file, select a language, and generate studio-quality dubbed media."
+                      : "Choose a model, enter text, and translate instantly."}
+            </p>
           </div>
-          <span className="playground-title-divider" aria-hidden="true" />
-          <span className="playground-current-tool">{currentMode.title}</span>
         </div>
 
         {/* Wallet balance and deposit shortcut */}
@@ -1959,7 +1923,7 @@ export function PlaygroundPage({
 
           <div
             data-testid="playground-live-balance"
-            className="inline-flex items-center text-xs"
+            className="inline-flex h-10 items-center gap-2.5 rounded-xl border border-neutral-200 bg-neutral-50/90 px-3.5 text-xs dark:border-white/10 dark:bg-neutral-900"
           >
             <Wallet className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
             <span className="text-neutral-500 dark:text-neutral-400">Balance:</span>
@@ -1979,7 +1943,7 @@ export function PlaygroundPage({
               setDepositTab("self");
               setDepositModalOpen((v) => !v);
             }}
-            className="pressable inline-flex items-center justify-center gap-1.5 px-3.5 text-xs transition"
+            className="pressable inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-neutral-950 px-3.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 sm:flex-none"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Funds
@@ -2501,7 +2465,6 @@ export function PlaygroundPage({
           document.body,
         )}
 
-      <div className="playground-shell">
       <nav className="playground-modes" aria-label="Playground mode">
         <label className="playground-mobile-mode">
           <span>Workspace</span>
@@ -2513,7 +2476,6 @@ export function PlaygroundPage({
             {PLAYGROUND_MODES.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
           </select>
         </label>
-        <div className="playground-rail-label">Create</div>
         <div className="playground-mode-tabs">
         {PLAYGROUND_MODES.map(({ id, label, icon: Icon }) => (
           <button
@@ -2525,26 +2487,393 @@ export function PlaygroundPage({
             className="inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition"
           >
             <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{label}</span>
-            {mode === id && <span className="playground-active-dot" aria-hidden="true" />}
+            {label}
           </button>
         ))}
         </div>
-        <div className="playground-rail-footer">
-          <div className="playground-rail-note"><Sparkles aria-hidden="true" /><span>Ideas, in every language.</span></div>
-          {onNavigate && <button type="button" onClick={() => onNavigate("Quickstart")}><BookOpen aria-hidden="true" /><span>API documentation</span><ArrowUpRight aria-hidden="true" /></button>}
-        </div>
       </nav>
 
-      {/* Tool rail, editor canvas, and configuration inspector. */}
+      {/* Workspace: configuration above the input and output. */}
       {mode === "ask" ? <AskLingoFusionPanel key={activeUserId} onBalance={updateBalance} onSignIn={onOpenAuth} /> : mode === "transcription" ? <TranscriptionPanel key={activeUserId} initialModel={requestedModel ?? undefined} onBalance={updateBalance} onSignIn={onOpenAuth} /> : (
-      <div className="playground-workspace">
-        <div className="playground-canvas">
-          <div className="playground-canvas-heading">
-            <div><span className="playground-eyebrow">{mode === "dubbing" ? selectedDubbingModel : mode === "music" ? selectedMusicModel : mode === "voice" ? selectedVoiceModel : mode === "image" ? selectedImageModel : selectedModelId}</span><h2>{currentMode.title}</h2></div>
-            <div className="playground-canvas-commands">
-              <button type="button" className="playground-settings-toggle" data-testid="playground-open-settings" aria-controls="playground-configuration" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(true)}><PanelRightOpen aria-hidden="true" /><span>Settings</span></button>
-              <div className="playground-actions">
+      <div className="playground-workspace mt-5 rounded-2xl border border-neutral-200/90 bg-white dark:border-white/10 dark:bg-neutral-900/70">
+        {/* Control Bar: Language Pair → Modality & Model → Options & Run */}
+        <div className="playground-toolbar rounded-t-2xl border-b border-neutral-200/80 p-4 dark:border-white/10 sm:p-5">
+          <div className="playground-configuration flex flex-col gap-4">
+            {/* Left column: language pair on top (text/image only), mode + model below */}
+            <div className="playground-settings flex min-w-0 flex-col gap-3">
+              {/* Language pair: source ⇄ target (only shown for text & image modes) */}
+              {(mode === "text" || mode === "image") && (
+                <div className="playground-languages grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2">
+                  <Picker
+                    showLabel
+                    label="Source language"
+                    testId="playground-source-language"
+                    items={languageItems}
+                    value={fromLanguage}
+                    onChange={setFromLanguage}
+                    align="left"
+                    searchPlaceholder="Search languages…"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={swapLanguages}
+                    title="Swap languages"
+                    aria-label="Swap languages"
+                    data-testid="playground-swap-languages"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-neutral-300 bg-white text-neutral-600 transition hover:bg-neutral-100 hover:text-neutral-950 dark:border-white/15 dark:bg-neutral-950 dark:text-neutral-300 dark:hover:bg-white/10"
+                  >
+                    <ArrowRightLeft className="h-3.5 w-3.5" />
+                  </button>
+
+                  <Picker
+                    showLabel
+                    label="Target language"
+                    testId="playground-target-language"
+                    items={languageItems}
+                    value={toLanguage}
+                    onChange={setToLanguage}
+                    align="right"
+                    searchPlaceholder="Search languages…"
+                  />
+                </div>
+              )}
+
+              {/* Model selector + live pricing */}
+              <div className="playground-model-settings flex flex-wrap items-center gap-2.5">
+                {/* Model Picker (searchable, with icons + live pricing) */}
+                <Picker
+                  className="w-full sm:w-56"
+                  label={
+                    mode === "dubbing"
+                      ? "Select dubbing model"
+                      : mode === "music"
+                        ? "Select music model"
+                        : mode === "voice"
+                          ? "Select voice model"
+                          : mode === "image"
+                            ? "Select image model"
+                            : "Select model"
+                  }
+                  testId={
+                    mode === "dubbing"
+                      ? "playground-dubbing-model-select"
+                      : mode === "music"
+                        ? "playground-music-model-select"
+                        : mode === "voice"
+                          ? "playground-voice-model-select"
+                          : mode === "image"
+                            ? "playground-image-model-select"
+                            : "playground-model-select"
+                  }
+                  searchPlaceholder={
+                    mode === "dubbing"
+                      ? "Search dubbing models…"
+                      : mode === "music"
+                        ? "Search music models…"
+                        : mode === "voice"
+                          ? "Search voice models…"
+                          : mode === "image"
+                            ? "Search image models…"
+                            : "Search models…"
+                  }
+                  items={
+                    mode === "dubbing"
+                      ? dubbingModelItems
+                      : mode === "music"
+                        ? musicModelItems
+                        : mode === "voice"
+                          ? voiceModelItems
+                          : mode === "image"
+                            ? imageModelItems
+                            : modelItems
+                  }
+                  value={
+                    mode === "dubbing"
+                      ? selectedDubbingModel
+                      : mode === "music"
+                        ? selectedMusicModel
+                        : mode === "voice"
+                          ? selectedVoiceModel
+                          : mode === "image"
+                            ? selectedImageModel
+                            : selectedModelId
+                  }
+                  onChange={
+                    mode === "dubbing"
+                      ? setSelectedDubbingModel
+                      : mode === "music"
+                        ? setSelectedMusicModel
+                        : mode === "voice"
+                          ? setSelectedVoiceModel
+                          : mode === "image"
+                            ? setSelectedImageModel
+                            : setSelectedModelId
+                  }
+                  align="left"
+                />
+
+                {mode === "dubbing" && (
+                  <>
+                    <div className="flex w-full min-w-0 flex-col items-start gap-1.5 sm:w-auto sm:flex-row sm:items-center">
+                      <span className="shrink-0 text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+                        Dub into:
+                      </span>
+                      <Picker
+                        className="w-full sm:w-64"
+                        panelClassName="w-[min(20rem,calc(100vw-2.5rem))] sm:w-72"
+                        label="Dub into"
+                        testId="playground-dubbing-target-select"
+                        searchPlaceholder="Search languages..."
+                        items={dubbingLanguageItems}
+                        value={dubbingTargetLang}
+                        onChange={setDubbingTargetLang}
+                        align="left"
+                      />
+                    </div>
+
+                    <span className="playground-rate font-sans tabular-nums text-[11px] text-neutral-500 dark:text-neutral-400">
+                      ${((dubbingModels.find((model) => model.model === selectedDubbingModel)?.priceUsd) ?? 0).toFixed(2)} / min
+                    </span>
+                    <span className="basis-full text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
+                      {dubbingModels.find((model) => model.model === selectedDubbingModel)?.description}
+                    </span>
+                  </>
+                )}
+
+                {mode === "text" && (
+                  <>
+                    {/* Speed / Tier Dropdown (Standard, Fast & Ultrafast) */}
+                    {activeModel.model_id !== "ExplainFusion" && activeModel.model_id !== "LingoFusion Explain" && (
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          value={
+                            speedMode === "ultrafast" && !["LingoFusion Pro", "LingoFusion Ultra"].includes(activeModel.model_id)
+                              ? "default"
+                              : speedMode
+                          }
+                          onChange={(e) => setSpeedMode(e.target.value as "default" | "fast" | "ultrafast")}
+                          aria-label="Processing speed"
+                          className="h-8 rounded-xl border border-neutral-200 bg-white px-2.5 text-xs font-semibold text-neutral-900 outline-none transition focus:border-neutral-400 dark:border-white/15 dark:bg-neutral-950 dark:text-white"
+                        >
+                          <option value="default">Standard speed</option>
+                          {activeModel.model_id !== "LingoFusion Spark" && <option value="fast">Fast (1.5× speed · 1.5× price)</option>}
+                          {["LingoFusion Pro", "LingoFusion Ultra"].includes(activeModel.model_id) && (
+                            <option value="ultrafast">Ultrafast (6× speed · 6× price)</option>
+                          )}
+                        </select>
+                      </div>
+                    )}
+
+                    <span className="playground-rate font-sans tabular-nums text-[11px] text-neutral-500 dark:text-neutral-400">
+                      ${(activeModel.input_per_million * (speedMode === "ultrafast" ? 6 : speedMode === "fast" ? 1.5 : 1)).toFixed(2)}/M in · $
+                      {(activeModel.output_per_million * (speedMode === "ultrafast" ? 6 : speedMode === "fast" ? 1.5 : 1)).toFixed(2)}/M out
+                    </span>
+                  </>
+                )}
+                {mode === "voice" && (
+                  <>
+                    {flashLiteSelected ? (
+                      <>
+                        <select
+                          aria-label="Flash Lite voice"
+                          value={flashLiteVoice}
+                          onChange={(event) => setFlashLiteVoice(event.target.value)}
+                          className="h-9 rounded-xl border border-neutral-200 bg-white px-2 text-xs dark:border-white/15 dark:bg-neutral-950"
+                        >
+                          {VOICE_FLASH_LITE_VOICES.map((voice) => <option key={voice.id} value={voice.id}>{voice.label}</option>)}
+                        </select>
+                        <select
+                          aria-label="Audio format"
+                          value={flashLiteFormat}
+                          onChange={(event) => setFlashLiteFormat(event.target.value === "wav" ? "wav" : "mp3")}
+                          className="h-9 rounded-xl border border-neutral-200 bg-white px-2 text-xs dark:border-white/15 dark:bg-neutral-950"
+                        >
+                          <option value="mp3">MP3</option>
+                          <option value="wav">WAV</option>
+                        </select>
+                      </>
+                    ) : (
+                      <div
+                        role="group"
+                        aria-label="Voice gender"
+                        className="inline-flex rounded-xl border border-neutral-200 bg-white p-0.5 dark:border-white/15 dark:bg-neutral-950"
+                      >
+                        {([
+                          ["female", "Female"],
+                          ["male", "Male"],
+                        ] as const).map(([value, label]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            aria-pressed={selectedVoiceGender === value}
+                            data-testid={`playground-voice-gender-${value}`}
+                            onClick={() => setSelectedVoiceGender(value)}
+                            className={`inline-flex h-8 items-center rounded-lg px-3 text-xs font-semibold transition ${
+                              selectedVoiceGender === value
+                                ? "bg-neutral-950 text-white dark:bg-white dark:text-neutral-950"
+                                : "text-neutral-500 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white"
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    <span className="playground-rate font-sans tabular-nums text-[11px] text-neutral-500 dark:text-neutral-400">
+                      ${ttsModels.find((model) => model.model === selectedVoiceModel)?.priceUsd?.toFixed(2)} / 1K chars
+                    </span>
+                  </>
+                )}
+                {mode === "music" && (
+                  <>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-neutral-600 dark:text-neutral-400">
+                      <input
+                        type="checkbox"
+                        checked={musicInstrumental}
+                        onChange={(e) => setMusicInstrumental(e.target.checked)}
+                        className="rounded border-neutral-300 text-neutral-950 focus:ring-0 dark:border-white/15"
+                      />
+                      <span>Instrumental</span>
+                    </label>
+
+                    <span className="playground-rate font-sans tabular-nums text-[11px] text-neutral-500 dark:text-neutral-400">
+                      $0.10 / song
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Right: Text-mode options popover, or the run/stop action */}
+            <div className="playground-actions flex w-full items-center justify-end gap-2.5 border-t border-neutral-200/70 pt-4 dark:border-white/10">
+              {mode === "text" && (
+                <Popover
+                  trigger={
+                    <>
+                      <SlidersHorizontal className="h-3.5 w-3.5 text-neutral-400" />
+                      Options
+                    </>
+                  }
+                  badge={
+                    (allowWebSearch ? 1 : 0) +
+                    (proReasoningEnabled ? 1 : 0) +
+                    (ultraMaxEnabled ? 1 : 0)
+                  }
+                >
+                  {() => (
+                    <>
+                      {["LingoFusion", "LingoFusion Lite"].includes(activeModel.model_id) && (
+                        <div className="mb-1 rounded-lg border border-neutral-200 p-3 dark:border-white/10" data-testid="playground-temperature-control">
+                          <div className="flex items-center justify-between gap-3">
+                            <label htmlFor="playground-temperature" className={`text-xs font-semibold ${allowWebSearch ? "text-neutral-400 dark:text-neutral-500" : "text-neutral-900 dark:text-white"}`}>Temperature</label>
+                            <span className="font-mono text-xs tabular-nums text-neutral-500 dark:text-neutral-400">{allowWebSearch ? "Default" : temperature.toFixed(1)}</span>
+                          </div>
+                          <div className="mt-2 flex items-center gap-2">
+                            <input
+                              id="playground-temperature"
+                              type="range"
+                              min="0"
+                              max="2"
+                              step="0.1"
+                              value={allowWebSearch ? 1 : temperature}
+                              disabled={allowWebSearch}
+                              onChange={(event) => setTemperature(Number(event.target.value))}
+                              aria-describedby="playground-temperature-help"
+                              className="h-2 min-w-0 flex-1 cursor-pointer accent-neutral-950 disabled:cursor-not-allowed disabled:accent-neutral-400 disabled:opacity-40 dark:accent-white"
+                            />
+                            <span className="text-[10px] text-neutral-400">0–2</span>
+                            <span className="group relative inline-flex">
+                              <button type="button" aria-label="What is temperature?" className="inline-flex h-6 w-6 items-center justify-center rounded-full text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-500 dark:hover:bg-white/10 dark:hover:text-neutral-200">
+                                <HelpCircle className="h-4 w-4" />
+                              </button>
+                              <span id="playground-temperature-help" role="tooltip" className="pointer-events-none absolute bottom-full right-0 z-50 mb-2 hidden w-56 rounded-lg bg-neutral-950 p-2.5 text-left text-[11px] leading-relaxed text-white shadow-lg group-hover:block group-focus-within:block">
+                                {allowWebSearch
+                                  ? "Web Search uses the model’s default temperature. Turn off Web Search to adjust it."
+                                  : "Temperature controls how varied the wording can be. Lower values tend to be more consistent; higher values allow more variation. For translation, a lower setting usually keeps phrasing more predictable."}
+                              </span>
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                      <SwitchRow
+                        icon={Waves}
+                        label="Stream responses"
+                        checked={streamToggle}
+                        onChange={setStreamToggle}
+                        testId="playground-stream-toggle"
+                      />
+                      {["LingoFusion", "LingoFusion Pro", "LingoFusion Ultra"].includes(activeModel.model_id) && (
+                        <>
+                      <SwitchRow
+                        icon={Globe}
+                        label="Allow web search"
+                        checked={allowWebSearch}
+                        onChange={(enabled) => { setAllowWebSearch(enabled); if (enabled) setSpeedMode("default"); }}
+                        testId="playground-web-search-toggle"
+                      />
+                          <p className="px-2.5 text-[11px] leading-5 text-neutral-500">Optional term lookup only. Up to one search at ${getWebSearchCallRateUsd(activeModel.model_id).toFixed(3)} per search, plus token usage. No search fee if no lookup runs.</p>
+                        </>
+                      )}
+                      {activeModel.model_id === "LingoFusion Pro" && (
+                        <SwitchRow
+                          icon={Sparkles}
+                          label="Reasoning"
+                          checked={proReasoningEnabled}
+                          onChange={setProReasoningEnabled}
+                          testId="playground-pro-reasoning-toggle"
+                        />
+                      )}
+                      {activeModel.model_id === "LingoFusion Ultra" && (
+                        <SwitchRow
+                          icon={Gauge}
+                          label="Max effort"
+                          checked={ultraMaxEnabled}
+                          onChange={setUltraMaxEnabled}
+                          testId="playground-ultra-max-toggle"
+                        />
+                      )}
+                    </>
+                  )}
+                </Popover>
+              )}
+
+              {mode === "dubbing" && selectedDubbingModel !== "LingoFusion Dubbing Mini" && (
+                <Popover
+                  trigger={<><SlidersHorizontal className="h-3.5 w-3.5 text-neutral-400" />Options</>}
+                  badge={dubbingCloningStrength !== 7 ? 1 : 0}
+                  label="Dubbing options"
+                  panelClassName="sm:w-80"
+                >
+                  {() => (
+                    <div className="p-3.5" data-testid="playground-dubbing-options">
+                      <div className="flex items-center justify-between gap-4">
+                        <label htmlFor="dubbing-speaker-similarity" className="text-xs font-semibold text-neutral-900 dark:text-white">Speaker similarity</label>
+                        <output htmlFor="dubbing-speaker-similarity" className="rounded-md bg-neutral-100 px-2 py-1 font-mono text-xs font-medium tabular-nums text-neutral-700 dark:bg-white/10 dark:text-neutral-200">{dubbingCloningStrength}<span className="text-neutral-400"> / 10</span></output>
+                      </div>
+                      <p id="dubbing-speaker-similarity-help" className="mt-1 text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400">Balance natural delivery with voice likeness.</p>
+                      <div className="mt-4">
+                        <input id="dubbing-speaker-similarity" type="range" min="0" max="10" step="1"
+                          value={dubbingCloningStrength} disabled={dubbingRunning}
+                          onChange={(event) => setDubbingCloningStrength(Number(event.target.value))}
+                          aria-describedby="dubbing-speaker-similarity-help"
+                          className="dubbing-similarity-slider block w-full" />
+                        <div className="mt-1 flex justify-between gap-6 text-[11px] leading-snug text-neutral-500 dark:text-neutral-400">
+                          <span className="max-w-24">More natural</span><span className="max-w-32 text-right">More like original speaker</span>
+                        </div>
+                      </div>
+                      <div className="mt-4 flex items-center justify-between border-t border-neutral-100 pt-3 dark:border-white/10">
+                        <span className="text-[10px] text-neutral-500 dark:text-neutral-400">Recommended: 7</span>
+                        <button type="button" disabled={dubbingRunning || dubbingCloningStrength === 7}
+                          onClick={() => setDubbingCloningStrength(7)}
+                          className="rounded-md px-2 py-1 text-[11px] font-medium text-neutral-600 transition hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-500 disabled:cursor-default disabled:opacity-60 dark:text-neutral-300 dark:hover:bg-white/10">Reset</button>
+                      </div>
+                    </div>
+                  )}
+                </Popover>
+              )}
+
               {mode === "dubbing" ? (
                 <button
                   type="button"
@@ -2627,17 +2956,22 @@ export function PlaygroundPage({
                   {isRunning ? "Translating..." : "Translate"}
                 </button>
               )}
-              </div>
             </div>
           </div>
-          <div className="playground-stage">
+              {mode === "text" && latestRun?.outputText && latestRun.inputText === userInput.trim() && (
+                <div className="mt-2 text-right text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400" role="status" aria-label="Translation price" title={latestRun.streaming || latestRun.aborted ? "Live total estimates input and visible output. Provider-only usage, including reasoning, is confirmed at completion." : "Verified final cost from provider usage."}>
+                  Cost: ${formatCostBadge(latestRun.costUsd)}
+                  {Boolean(latestRun.webSearchSources?.length) && <div className="mt-1 flex flex-wrap justify-end gap-2"><span>Lookup sources:</span>{latestRun.webSearchSources?.map((source,index) => <a key={source.url+index} href={source.url} target="_blank" rel="noopener noreferrer" className="underline">{source.title}</a>)}</div>}
+                </div>
+              )}
+        </div>
 
         {mode === "text" && textPriceError && userInput.trim() && (
           <p role="alert" className="px-4 py-2 text-xs text-red-600 dark:text-red-400 sm:px-5">{textPriceError}</p>
         )}
 
         {/* Clean Side-by-Side Input & Output Panes */}
-        <div className="playground-panes">
+        <div className="playground-panes grid divide-y divide-neutral-200/80 dark:divide-white/10 md:grid-cols-2 md:divide-x md:divide-y-0">
           {mode === "text" ? (
             <>
           {/* Left Pane: Input Text with Live Markdown */}
@@ -2647,7 +2981,7 @@ export function PlaygroundPage({
                 htmlFor="playground-user-input"
                 className="text-xs font-semibold text-neutral-600 dark:text-neutral-300"
               >
-                <span className="playground-role-tag">Input</span><span>{fromLanguage}</span>
+                {fromLanguage}
               </label>
 
               {userInput && (
@@ -2674,25 +3008,16 @@ export function PlaygroundPage({
               value={userInput}
               onChange={setUserInput}
               onSubmit={handleRunTranslation}
-              placeholder="Write or paste text to translate…"
+              placeholder="Enter text here"
               className="w-full flex-1 text-base leading-7 text-neutral-950 dark:text-white"
             />
-            {!userInput && fromLanguage === "English" && <div className="playground-starters">
-              <span>Try an example</span>
-              {[
-                { label: "Everyday conversation", text: "Hi! It’s so nice to see you. How has your day been?" },
-                { label: "Work email", text: "Thank you for your time today. I’m looking forward to working together on this project." },
-                { label: "Travel essentials", text: "Hello! Could you help me find the nearest train station? I’d like a return ticket, please." },
-              ].map((example) => <button type="button" key={example.label} onClick={() => { setUserInput(example.text); document.getElementById("playground-user-input")?.focus(); }}>{example.label}<ArrowUpRight aria-hidden="true" /></button>)}
-            </div>}
-            <div className="playground-editor-meta"><span>{userInput.length.toLocaleString()} characters</span><span><kbd>⌘ / Ctrl</kbd> <kbd>↵</kbd> to run</span></div>
           </div>
 
           {/* Right Pane: Translated Output (Always Markdown) */}
           <div className="flex min-w-0 flex-col rounded-b-2xl bg-neutral-50/40 p-4 dark:bg-white/[0.01] sm:p-5 md:rounded-bl-none">
             <div className="mb-2.5 flex items-center justify-between">
               <span className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
-                <span className="playground-role-tag">Output</span><span>{toLanguage}</span>
+                {toLanguage}
               </span>
 
               {translatedOutput && (
@@ -2722,12 +3047,11 @@ export function PlaygroundPage({
                     streaming={Boolean(latestRun?.streaming)}
                   />
                 ) : (
-                  <div className="playground-empty-output" role="status">
-                    <span className="playground-empty-mark">{isRunning ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Languages aria-hidden="true" />}</span>
-                    <h3>{isRunning ? "Translation in progress" : "Ready to translate"}</h3>
-                    <p>{isRunning ? "Your model is working on it…" : "Your translation will appear here. Add some text, choose your model, and make it yours."}</p>
-                    {!isRunning && <span className="playground-powered">Powered by LingoFusion</span>}
-                  </div>
+                  <span className="text-neutral-400 dark:text-neutral-500">
+                    {isRunning
+                      ? "Translating..."
+                      : "Translation will appear here."}
+                  </span>
                 )}
               </div>
 
@@ -3519,383 +3843,8 @@ export function PlaygroundPage({
             )}
           </div>
         )}
-          </div>
-        </div>
-        {settingsOpen && <div className="playground-settings-backdrop" onClick={() => setSettingsOpen(false)} aria-hidden="true" />}
-        {/* Control Bar: Language Pair → Modality & Model → Options & Run */}
-        <aside ref={settingsPanelRef} id="playground-configuration" className="playground-toolbar" data-open={settingsOpen} role={settingsOpen ? "dialog" : undefined} aria-modal={settingsOpen || undefined} aria-labelledby="playground-settings-heading">
-          <div className="playground-inspector-heading"><h2 id="playground-settings-heading">Configuration</h2><button type="button" className="playground-settings-close" data-testid="playground-close-settings" aria-label="Close settings" onClick={() => setSettingsOpen(false)}><PanelRightClose aria-hidden="true" /></button></div>
-          <div className="playground-configuration flex flex-col gap-4">
-            {/* Left column: language pair on top (text/image only), mode + model below */}
-            <div className="playground-settings flex min-w-0 flex-col gap-3">
-              {/* Model selector + live pricing */}
-              <div className="playground-model-settings flex flex-wrap items-center gap-2.5">
-                {/* Model Picker (searchable, with icons + live pricing) */}
-                <Picker
-                  showLabel
-                  className="w-full sm:w-56"
-                  label={
-                    mode === "dubbing"
-                      ? "Select dubbing model"
-                      : mode === "music"
-                        ? "Select music model"
-                        : mode === "voice"
-                          ? "Select voice model"
-                          : mode === "image"
-                            ? "Select image model"
-                            : "Select model"
-                  }
-                  testId={
-                    mode === "dubbing"
-                      ? "playground-dubbing-model-select"
-                      : mode === "music"
-                        ? "playground-music-model-select"
-                        : mode === "voice"
-                          ? "playground-voice-model-select"
-                          : mode === "image"
-                            ? "playground-image-model-select"
-                            : "playground-model-select"
-                  }
-                  searchPlaceholder={
-                    mode === "dubbing"
-                      ? "Search dubbing models…"
-                      : mode === "music"
-                        ? "Search music models…"
-                        : mode === "voice"
-                          ? "Search voice models…"
-                          : mode === "image"
-                            ? "Search image models…"
-                            : "Search models…"
-                  }
-                  items={
-                    mode === "dubbing"
-                      ? dubbingModelItems
-                      : mode === "music"
-                        ? musicModelItems
-                        : mode === "voice"
-                          ? voiceModelItems
-                          : mode === "image"
-                            ? imageModelItems
-                            : modelItems
-                  }
-                  value={
-                    mode === "dubbing"
-                      ? selectedDubbingModel
-                      : mode === "music"
-                        ? selectedMusicModel
-                        : mode === "voice"
-                          ? selectedVoiceModel
-                          : mode === "image"
-                            ? selectedImageModel
-                            : selectedModelId
-                  }
-                  onChange={
-                    mode === "dubbing"
-                      ? setSelectedDubbingModel
-                      : mode === "music"
-                        ? setSelectedMusicModel
-                        : mode === "voice"
-                          ? setSelectedVoiceModel
-                          : mode === "image"
-                            ? setSelectedImageModel
-                            : setSelectedModelId
-                  }
-                  align="left"
-                />
-
-                {mode === "dubbing" && (
-                  <>
-                    <div className="flex w-full min-w-0 flex-col items-start gap-1.5 sm:w-auto sm:flex-row sm:items-center">
-                      <span className="shrink-0 text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-                        Dub into:
-                      </span>
-                      <Picker
-                        className="w-full sm:w-64"
-                        panelClassName="w-[min(20rem,calc(100vw-2.5rem))] sm:w-72"
-                        label="Dub into"
-                        testId="playground-dubbing-target-select"
-                        searchPlaceholder="Search languages..."
-                        items={dubbingLanguageItems}
-                        value={dubbingTargetLang}
-                        onChange={setDubbingTargetLang}
-                        align="left"
-                      />
-                    </div>
-
-                    <span className="playground-rate font-sans tabular-nums text-[11px] text-neutral-500 dark:text-neutral-400">
-                      ${((dubbingModels.find((model) => model.model === selectedDubbingModel)?.priceUsd) ?? 0).toFixed(2)} / min
-                    </span>
-                    <span className="basis-full text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
-                      {dubbingModels.find((model) => model.model === selectedDubbingModel)?.description}
-                    </span>
-                  </>
-                )}
-
-                {mode === "text" && (
-                  <>
-                    {/* Speed / Tier Dropdown (Standard, Fast & Ultrafast) */}
-                    {activeModel.model_id !== "ExplainFusion" && activeModel.model_id !== "LingoFusion Explain" && (
-                      <label className="playground-speed-control"><span>Processing speed</span>
-                        <select
-                          value={
-                            speedMode === "ultrafast" && !["LingoFusion Pro", "LingoFusion Ultra"].includes(activeModel.model_id)
-                              ? "default"
-                              : speedMode
-                          }
-                          onChange={(e) => setSpeedMode(e.target.value as "default" | "fast" | "ultrafast")}
-                          aria-label="Processing speed"
-                          className="h-8 rounded-xl border border-neutral-200 bg-white px-2.5 text-xs font-semibold text-neutral-900 outline-none transition focus:border-neutral-400 dark:border-white/15 dark:bg-neutral-950 dark:text-white"
-                        >
-                          <option value="default">Standard speed</option>
-                          {activeModel.model_id !== "LingoFusion Spark" && <option value="fast">Fast (1.5× speed · 1.5× price)</option>}
-                          {["LingoFusion Pro", "LingoFusion Ultra"].includes(activeModel.model_id) && (
-                            <option value="ultrafast">Ultrafast (6× speed · 6× price)</option>
-                          )}
-                        </select>
-                      </label>
-                    )}
-
-                    <span className="playground-rate font-sans tabular-nums text-[11px] text-neutral-500 dark:text-neutral-400">
-                      ${(activeModel.input_per_million * (speedMode === "ultrafast" ? 6 : speedMode === "fast" ? 1.5 : 1)).toFixed(2)}/M in · $
-                      {(activeModel.output_per_million * (speedMode === "ultrafast" ? 6 : speedMode === "fast" ? 1.5 : 1)).toFixed(2)}/M out
-                    </span>
-                  </>
-                )}
-                {mode === "voice" && (
-                  <>
-                    {flashLiteSelected ? (
-                      <>
-                        <select
-                          aria-label="Flash Lite voice"
-                          value={flashLiteVoice}
-                          onChange={(event) => setFlashLiteVoice(event.target.value)}
-                          className="h-9 rounded-xl border border-neutral-200 bg-white px-2 text-xs dark:border-white/15 dark:bg-neutral-950"
-                        >
-                          {VOICE_FLASH_LITE_VOICES.map((voice) => <option key={voice.id} value={voice.id}>{voice.label}</option>)}
-                        </select>
-                        <select
-                          aria-label="Audio format"
-                          value={flashLiteFormat}
-                          onChange={(event) => setFlashLiteFormat(event.target.value === "wav" ? "wav" : "mp3")}
-                          className="h-9 rounded-xl border border-neutral-200 bg-white px-2 text-xs dark:border-white/15 dark:bg-neutral-950"
-                        >
-                          <option value="mp3">MP3</option>
-                          <option value="wav">WAV</option>
-                        </select>
-                      </>
-                    ) : (
-                      <div
-                        role="group"
-                        aria-label="Voice gender"
-                        className="inline-flex rounded-xl border border-neutral-200 bg-white p-0.5 dark:border-white/15 dark:bg-neutral-950"
-                      >
-                        {([
-                          ["female", "Female"],
-                          ["male", "Male"],
-                        ] as const).map(([value, label]) => (
-                          <button
-                            key={value}
-                            type="button"
-                            aria-pressed={selectedVoiceGender === value}
-                            data-testid={`playground-voice-gender-${value}`}
-                            onClick={() => setSelectedVoiceGender(value)}
-                            className={`inline-flex h-8 items-center rounded-lg px-3 text-xs font-semibold transition ${
-                              selectedVoiceGender === value
-                                ? "bg-neutral-950 text-white dark:bg-white dark:text-neutral-950"
-                                : "text-neutral-500 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white"
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-
-                    <span className="playground-rate font-sans tabular-nums text-[11px] text-neutral-500 dark:text-neutral-400">
-                      ${ttsModels.find((model) => model.model === selectedVoiceModel)?.priceUsd?.toFixed(2)} / 1K chars
-                    </span>
-                  </>
-                )}
-                {mode === "music" && (
-                  <>
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-neutral-600 dark:text-neutral-400">
-                      <input
-                        type="checkbox"
-                        checked={musicInstrumental}
-                        onChange={(e) => setMusicInstrumental(e.target.checked)}
-                        className="rounded border-neutral-300 text-neutral-950 focus:ring-0 dark:border-white/15"
-                      />
-                      <span>Instrumental</span>
-                    </label>
-
-                    <span className="playground-rate font-sans tabular-nums text-[11px] text-neutral-500 dark:text-neutral-400">
-                      $0.10 / song
-                    </span>
-                  </>
-                )}
-              </div>
-              {/* Language pair: source ⇄ target (only shown for text & image modes) */}
-              {(mode === "text" || mode === "image") && (
-                <div className="playground-languages">
-                  <Picker
-                    showLabel
-                    label="Source language"
-                    testId="playground-source-language"
-                    items={languageItems}
-                    value={fromLanguage}
-                    onChange={setFromLanguage}
-                    align="left"
-                    searchPlaceholder="Search languages…"
-                  />
-
-                  <button
-                    type="button"
-                    onClick={swapLanguages}
-                    title="Swap languages"
-                    aria-label="Swap languages"
-                    data-testid="playground-swap-languages"
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-neutral-300 bg-white text-neutral-600 transition hover:bg-neutral-100 hover:text-neutral-950 dark:border-white/15 dark:bg-neutral-950 dark:text-neutral-300 dark:hover:bg-white/10"
-                  >
-                    <ArrowRightLeft className="h-3.5 w-3.5" />
-                  </button>
-
-                  <Picker
-                    showLabel
-                    label="Target language"
-                    testId="playground-target-language"
-                    items={languageItems}
-                    value={toLanguage}
-                    onChange={setToLanguage}
-                    align="right"
-                    searchPlaceholder="Search languages…"
-                  />
-                </div>
-              )}
-
-            </div>
-
-            {/* Model-specific response parameters. */}
-            <div className="playground-advanced-settings">
-              {mode === "text" && (
-                <details className="playground-parameters" open>
-                  <summary><SlidersHorizontal aria-hidden="true" /><span>Response settings</span><ChevronDown aria-hidden="true" /></summary>
-                  <div className="playground-parameters-body">
-                      {["LingoFusion", "LingoFusion Lite"].includes(activeModel.model_id) && (
-                        <div className="mb-1 rounded-lg border border-neutral-200 p-3 dark:border-white/10" data-testid="playground-temperature-control">
-                          <div className="flex items-center justify-between gap-3">
-                            <label htmlFor="playground-temperature" className={`text-xs font-semibold ${allowWebSearch ? "text-neutral-400 dark:text-neutral-500" : "text-neutral-900 dark:text-white"}`}>Temperature</label>
-                            <span className="font-mono text-xs tabular-nums text-neutral-500 dark:text-neutral-400">{allowWebSearch ? "Default" : temperature.toFixed(1)}</span>
-                          </div>
-                          <div className="mt-2 flex items-center gap-2">
-                            <input
-                              id="playground-temperature"
-                              type="range"
-                              min="0"
-                              max="2"
-                              step="0.1"
-                              value={allowWebSearch ? 1 : temperature}
-                              disabled={allowWebSearch}
-                              onChange={(event) => setTemperature(Number(event.target.value))}
-                              aria-describedby="playground-temperature-help"
-                              className="h-2 min-w-0 flex-1 cursor-pointer accent-neutral-950 disabled:cursor-not-allowed disabled:accent-neutral-400 disabled:opacity-40 dark:accent-white"
-                            />
-                            <span className="text-[10px] text-neutral-400">0–2</span>
-                            <span className="group relative inline-flex">
-                              <button type="button" aria-label="What is temperature?" className="inline-flex h-6 w-6 items-center justify-center rounded-full text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-500 dark:hover:bg-white/10 dark:hover:text-neutral-200">
-                                <HelpCircle className="h-4 w-4" />
-                              </button>
-                              <span id="playground-temperature-help" role="tooltip" className="pointer-events-none absolute bottom-full right-0 z-50 mb-2 hidden w-56 rounded-lg bg-neutral-950 p-2.5 text-left text-[11px] leading-relaxed text-white shadow-lg group-hover:block group-focus-within:block">
-                                {allowWebSearch
-                                  ? "Web Search uses the model’s default temperature. Turn off Web Search to adjust it."
-                                  : "Temperature controls how varied the wording can be. Lower values tend to be more consistent; higher values allow more variation. For translation, a lower setting usually keeps phrasing more predictable."}
-                              </span>
-                            </span>
-                          </div>
-                        </div>
-                      )}
-                      <SwitchRow
-                        icon={Waves}
-                        label="Stream responses"
-                        checked={streamToggle}
-                        onChange={setStreamToggle}
-                        testId="playground-stream-toggle"
-                      />
-                      {["LingoFusion", "LingoFusion Pro", "LingoFusion Ultra"].includes(activeModel.model_id) && (
-                        <>
-                      <SwitchRow
-                        icon={Globe}
-                        label="Allow web search"
-                        checked={allowWebSearch}
-                        onChange={(enabled) => { setAllowWebSearch(enabled); if (enabled) setSpeedMode("default"); }}
-                        testId="playground-web-search-toggle"
-                      />
-                          <p className="px-2.5 text-[11px] leading-5 text-neutral-500">Optional term lookup only. Up to one search at ${getWebSearchCallRateUsd(activeModel.model_id).toFixed(3)} per search, plus token usage. No search fee if no lookup runs.</p>
-                        </>
-                      )}
-                      {activeModel.model_id === "LingoFusion Pro" && (
-                        <SwitchRow
-                          icon={Sparkles}
-                          label="Reasoning"
-                          checked={proReasoningEnabled}
-                          onChange={setProReasoningEnabled}
-                          testId="playground-pro-reasoning-toggle"
-                        />
-                      )}
-                      {activeModel.model_id === "LingoFusion Ultra" && (
-                        <SwitchRow
-                          icon={Gauge}
-                          label="Max effort"
-                          checked={ultraMaxEnabled}
-                          onChange={setUltraMaxEnabled}
-                          testId="playground-ultra-max-toggle"
-                        />
-                      )}
-                  </div>
-                </details>
-              )}
-
-              {mode === "dubbing" && selectedDubbingModel !== "LingoFusion Dubbing Mini" && (
-                <details className="playground-parameters" open>
-                  <summary><SlidersHorizontal aria-hidden="true" /><span>Speaker settings</span><ChevronDown aria-hidden="true" /></summary>
-                    <div className="p-3.5" data-testid="playground-dubbing-options">
-                      <div className="flex items-center justify-between gap-4">
-                        <label htmlFor="dubbing-speaker-similarity" className="text-xs font-semibold text-neutral-900 dark:text-white">Speaker similarity</label>
-                        <output htmlFor="dubbing-speaker-similarity" className="rounded-md bg-neutral-100 px-2 py-1 font-mono text-xs font-medium tabular-nums text-neutral-700 dark:bg-white/10 dark:text-neutral-200">{dubbingCloningStrength}<span className="text-neutral-400"> / 10</span></output>
-                      </div>
-                      <p id="dubbing-speaker-similarity-help" className="mt-1 text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400">Balance natural delivery with voice likeness.</p>
-                      <div className="mt-4">
-                        <input id="dubbing-speaker-similarity" type="range" min="0" max="10" step="1"
-                          value={dubbingCloningStrength} disabled={dubbingRunning}
-                          onChange={(event) => setDubbingCloningStrength(Number(event.target.value))}
-                          aria-describedby="dubbing-speaker-similarity-help"
-                          className="dubbing-similarity-slider block w-full" />
-                        <div className="mt-1 flex justify-between gap-6 text-[11px] leading-snug text-neutral-500 dark:text-neutral-400">
-                          <span className="max-w-24">More natural</span><span className="max-w-32 text-right">More like original speaker</span>
-                        </div>
-                      </div>
-                      <div className="mt-4 flex items-center justify-between border-t border-neutral-100 pt-3 dark:border-white/10">
-                        <span className="text-[10px] text-neutral-500 dark:text-neutral-400">Recommended: 7</span>
-                        <button type="button" disabled={dubbingRunning || dubbingCloningStrength === 7}
-                          onClick={() => setDubbingCloningStrength(7)}
-                          className="rounded-md px-2 py-1 text-[11px] font-medium text-neutral-600 transition hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-500 disabled:cursor-default disabled:opacity-60 dark:text-neutral-300 dark:hover:bg-white/10">Reset</button>
-                      </div>
-                    </div>
-                </details>
-              )}
-
-
-            </div>
-          </div>
-              {mode === "text" && latestRun?.outputText && latestRun.inputText === userInput.trim() && (
-                <div className="mt-2 text-right text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400" role="status" aria-label="Translation price" title={latestRun.streaming || latestRun.aborted ? "Live total estimates input and visible output. Provider-only usage, including reasoning, is confirmed at completion." : "Verified final cost from provider usage."}>
-                  Cost: ${formatCostBadge(latestRun.costUsd)}
-                  {Boolean(latestRun.webSearchSources?.length) && <div className="mt-1 flex flex-wrap justify-end gap-2"><span>Lookup sources:</span>{latestRun.webSearchSources?.map((source,index) => <a key={source.url+index} href={source.url} target="_blank" rel="noopener noreferrer" className="underline">{source.title}</a>)}</div>}
-                </div>
-              )}
-        </aside>
       </div>
       )}
-      </div>
     </section>
   );
 }

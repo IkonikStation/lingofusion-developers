@@ -137,7 +137,7 @@ export function Header({
             aria-expanded={mobileOpen}
             aria-controls="site-navigation"
             onClick={onToggleMobile}
-            className={`grid h-8 w-8 place-items-center rounded-md text-neutral-600 hover:text-neutral-900 ${activePage === "Playground" ? "" : "lg:hidden"} dark:text-neutral-400 dark:hover:text-white`}
+            className="grid h-8 w-8 place-items-center rounded-md text-neutral-600 hover:text-neutral-900 lg:hidden dark:text-neutral-400 dark:hover:text-white"
           >
             {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>

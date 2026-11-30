@@ -29,7 +29,6 @@ type SidebarProps = {
   activePage: string;
   collapsed: boolean;
   mobileOpen: boolean;
-  overlayOnly?: boolean;
   currentUser?: AuthUser;
   onOpenAuth?: () => void;
   t: (key: TranslationKey) => string;
@@ -53,7 +52,6 @@ export function Sidebar({
   activePage,
   collapsed,
   mobileOpen,
-  overlayOnly = false,
   currentUser,
   onOpenAuth,
   onNavigate,
@@ -70,7 +68,6 @@ export function Sidebar({
       .filter((element) => element.getClientRects().length > 0);
     const frame = requestAnimationFrame(() => focusable()[0]?.focus());
     const trapFocus = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { onCloseMobile(); return; }
       if (event.key !== "Tab") return;
       const elements = focusable();
       const first = elements[0];
@@ -185,8 +182,8 @@ export function Sidebar({
           {/* Toggle sidebar button */}
           <button
             type="button"
-            onClick={overlayOnly ? onCloseMobile : onToggleCollapse}
-            aria-label={overlayOnly ? "Close navigation" : compact ? "Expand sidebar" : "Collapse sidebar"}
+            onClick={onToggleCollapse}
+            aria-label={compact ? "Expand sidebar" : "Collapse sidebar"}
             className="hidden h-7 w-7 items-center justify-center rounded-md lg:flex text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
           >
             {compact ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
@@ -318,7 +315,7 @@ export function Sidebar({
           type="button"
           aria-label="Close navigation overlay"
           onClick={onCloseMobile}
-          className={`fixed inset-x-0 bottom-0 top-14 z-40 bg-neutral-950/40 backdrop-blur-xs dark:bg-black/70 ${overlayOnly ? "" : "lg:hidden"}`}
+          className="fixed inset-x-0 bottom-0 top-14 z-40 bg-neutral-950/40 backdrop-blur-xs dark:bg-black/70 lg:hidden"
         />
       )}
 
@@ -326,8 +323,8 @@ export function Sidebar({
         ref={navigationRef}
         id="site-navigation"
         aria-label="Main navigation"
-        className={`fixed bottom-0 left-0 top-14 z-40 h-[calc(100dvh-3.5rem)] border-r border-neutral-200/80 bg-white transition-all duration-200 ease-in-out dark:border-neutral-800/80 dark:bg-[#121212] ${overlayOnly ? "" : "lg:sticky lg:top-14 lg:z-20 lg:translate-x-0"} ${
-          mobileOpen ? "visible translate-x-0 shadow-2xl" : `invisible -translate-x-full ${overlayOnly ? "" : "lg:visible lg:translate-x-0"}`
+        className={`fixed bottom-0 left-0 top-14 z-40 h-[calc(100dvh-3.5rem)] border-r border-neutral-200/80 bg-white transition-all duration-200 ease-in-out dark:border-neutral-800/80 dark:bg-[#121212] lg:sticky lg:top-14 lg:z-20 lg:translate-x-0 ${
+          mobileOpen ? "visible translate-x-0 shadow-2xl" : "invisible -translate-x-full lg:visible lg:translate-x-0"
         } ${compact ? "w-16" : "w-60"}`}
       >
         {sidebarContent}

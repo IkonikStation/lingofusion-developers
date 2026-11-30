@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getCurrentUser } from "../data/auth";
 import { DEFAULT_EDGE_GATEWAY_URL } from "../data/browserApi";
-import { ArrowUpRight, MessageSquare } from "lucide-react";
 
 type Message = { role: "user" | "assistant"; content: string };
 const model = "Ask LingoFusion";
@@ -87,27 +86,18 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
   }
 
   return (
-    <section className="playground-workspace playground-chat" aria-label={model}>
-      <div className="playground-chat-heading playground-canvas-heading flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 p-5 dark:border-white/10">
+    <section className="playground-workspace playground-chat mt-5 overflow-hidden rounded-2xl border border-neutral-200 bg-white dark:border-white/10 dark:bg-neutral-900" aria-label={model}>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 p-5 dark:border-white/10">
         <div>
-          <span className="playground-eyebrow">Conversation</span>
           <h2 className="font-semibold">{model}</h2>
           <p className="mt-1 text-xs text-neutral-500">$5.00 input / $20.00 output per million tokens · System prompt excluded</p>
         </div>
         {messages.length > 0 && <button type="button" disabled={busy} className="text-sm text-neutral-500 hover:underline" onClick={() => { setMessages([]); setError(""); setReceipt(undefined); }}>New chat</button>}
       </div>
-      {messages.length === 0 && <div className="playground-chat-empty">
-        <span className="playground-empty-mark"><MessageSquare aria-hidden="true" /></span>
-        <h3>What would you like to explore?</h3>
-        <p>Ask a question, untangle an idea, or find the right words with LingoFusion.</p>
-        <div className="playground-chat-examples">
-          {["Explain a language concept", "Help me find the right words", "Compare two expressions"].map((example) => <button key={example} type="button" onClick={() => { setInput(example); document.getElementById("ask-lingofusion-message")?.focus(); }}>{example}</button>)}
-        </div>
-      </div>}
       {messages.length > 0 && (
-        <div role="log" aria-label="Conversation" className="playground-chat-log max-h-[32rem] space-y-4 overflow-auto p-5">
+        <div role="log" aria-label="Conversation" className="max-h-[32rem] space-y-4 overflow-auto p-5">
           {messages.map((message, index) => (
-            <div key={index} className={message.role === "user" ? "playground-chat-user" : "playground-chat-assistant"}>
+            <div key={index} className="rounded-lg bg-neutral-50 p-3 dark:bg-white/5">
               <p className="mb-1 text-xs font-semibold text-neutral-500">{message.role === "user" ? "You" : model}</p>
               <p className="whitespace-pre-wrap break-words text-sm leading-6">{message.content}</p>
             </div>
@@ -123,7 +113,6 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
           <span aria-live="polite" className="text-xs text-neutral-500">{maximum !== undefined ? `Maximum cost: $${maximum.toFixed(6)}` : draft && token && !quoteError ? "Estimating cost…" : ""}</span>
           <button type="submit" disabled={busy || (!!token && maximum === undefined)} className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-neutral-900">
             {busy ? "Waiting for answer…" : token ? "Send" : "Sign in"}
-            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
       </form>

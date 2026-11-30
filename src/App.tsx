@@ -324,7 +324,7 @@ export default function App() {
   }, [activePage, isSubscriptionPage]);
 
   return (
-    <div className={`${activePage === "Playground" ? "app-playground" : ""} min-h-screen bg-white text-neutral-950 selection:bg-neutral-900 selection:text-white dark:bg-[#09090b] dark:text-neutral-100 dark:selection:bg-neutral-100 dark:selection:text-neutral-950`}>
+    <div className="min-h-screen bg-white text-neutral-950 selection:bg-neutral-900 selection:text-white dark:bg-[#09090b] dark:text-neutral-100 dark:selection:bg-neutral-100 dark:selection:text-neutral-950">
       {!isSubscriptionPage && (
         <div className="site-scroll-progress" aria-hidden="true">
           <span ref={scrollProgressRef} />
@@ -373,7 +373,6 @@ export default function App() {
       <div className="flex min-h-[calc(100vh-3.5rem)]">
         <Sidebar
           activePage={activePage}
-          overlayOnly={activePage === "Playground"}
           collapsed={sidebarCollapsed}
           mobileOpen={mobileOpen}
           currentUser={currentUser}
@@ -390,8 +389,8 @@ export default function App() {
           onCloseMobile={() => setMobileOpen(false)}
         />
 
-        <main id="main-content" className={`${activePage === "Playground" ? "playground-main" : ""} site-main min-w-0 flex-1 overflow-hidden px-4 py-6 sm:px-8 sm:py-10 lg:px-12`}>
-          <div className={`${activePage === "Playground" ? "playground-promotion" : ""} mx-auto mb-6 max-w-7xl`}>
+        <main id="main-content" className="site-main min-w-0 flex-1 overflow-hidden px-4 py-6 sm:px-8 sm:py-10 lg:px-12">
+          <div className="mx-auto mb-6 max-w-7xl">
             <BlackFridayBanner
               showCta={activePage !== "Pricing"}
               onViewPricing={() => navigate("Pricing")}
@@ -420,7 +419,7 @@ export default function App() {
             />
           ) : (
             <div
-              className={`mx-auto grid ${activePage === "Playground" ? "max-w-none gap-0" : "max-w-7xl gap-10"} ${
+              className={`mx-auto grid max-w-7xl gap-10 ${
                 activePage === "Pricing" ? "xl:grid-cols-[minmax(0,1fr)_15rem]" : ""
               }`}
             >

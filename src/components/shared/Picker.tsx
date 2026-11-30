@@ -23,10 +23,7 @@ function useDismiss(open: boolean, close: () => void) {
       if (!rootRef.current?.contains(event.target as Node)) close();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        close();
-        rootRef.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
-      }
+      if (event.key === "Escape") close();
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);

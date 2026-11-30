@@ -533,7 +533,7 @@ export function LiveMarkdownEditor({
           triggerUpdate();
         }}
         className={`focus:outline-none ${className}`}
-        style={{ minHeight: "var(--editor-min-height, 14rem)" }}
+        style={{ minHeight: "14rem" }}
       />
     </div>
   );
