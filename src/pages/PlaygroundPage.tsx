@@ -3,7 +3,6 @@ import { LOOKUP_POLICY } from "../../shared/webTranslation.mjs";
 import { buildPromptMessages } from "../../shared/promptMessages.mjs";
 import { TranscriptionPanel } from '../components/TranscriptionPanel';
 import { waitForDubbing } from "../data/dubbingApi";
-import { usePromotion } from "../data/promotion";
 import {
   Activity,
   AlertCircle,
@@ -763,23 +762,14 @@ export function PlaygroundPage({
     [],
   );
 
-  const { getModelOffer } = usePromotion();
   const modelItems = useMemo(
     () =>
-      models.map((m) => {
-        const promo = getModelOffer(m.model_id, "instant");
-        const inputRate = promo ? promo.inputUsd : m.input_per_million;
-        const outputRate = promo ? promo.outputUsd : m.output_per_million;
-        return {
-          id: m.model_id,
-          label: m.model_id,
-          icon: <ModelThumb presentation={textModelPresentations[m.model_id]} />,
-          hint: promo
-            ? `$${inputRate.toFixed(2)}/M · $${outputRate.toFixed(2)}/M out · ${promo.inputOnly ? `${promo.discountPercent}% OFF IN` : `${promo.discountPercent}% OFF`}`
-            : `$${inputRate.toFixed(2)}/M · $${outputRate.toFixed(2)}/M out`,
-        };
-      }),
-    [models, getModelOffer],
+      models.map((m) => ({
+        id: m.model_id,
+        label: m.model_id,
+        icon: <ModelThumb presentation={textModelPresentations[m.model_id]} />,
+      })),
+    [models],
   );
 
   const imageModelItems = useMemo(
@@ -788,7 +778,6 @@ export function PlaygroundPage({
         id: model.label,
         label: model.label,
         icon: <ImageIcon className="h-3.5 w-3.5 shrink-0 text-neutral-400" />,
-        hint: `$${model.inputUsd.toFixed(2)}/M · $${model.outputUsd.toFixed(2)}/M out`,
       })),
     [],
   );
@@ -799,7 +788,6 @@ export function PlaygroundPage({
         id: model.model,
         label: model.model,
         icon: <Volume2 className="h-3.5 w-3.5 shrink-0 text-neutral-400" />,
-        hint: `$${model.priceUsd?.toFixed(2)}/1K chars`,
       })),
     [],
   );
@@ -810,7 +798,6 @@ export function PlaygroundPage({
         id: model.model,
         label: model.model,
         icon: <Music className="h-3.5 w-3.5 shrink-0 text-neutral-400" />,
-        hint: `$${model.priceUsd?.toFixed(2)}/song`,
       })),
     [],
   );
@@ -823,7 +810,7 @@ export function PlaygroundPage({
           id: model.model,
           label: model.model,
           icon: <Clapperboard className="h-3.5 w-3.5 shrink-0 text-neutral-400" />,
-          hint: `$${(model.priceUsd ?? 0).toFixed(2)}/min · ${model.languageCount} languages`,
+          hint: `${model.languageCount} languages`,
         })),
     [],
   );
