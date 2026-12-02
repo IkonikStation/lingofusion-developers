@@ -13,3 +13,21 @@ test('signed-in music generation and polling use Treblo, with provider credentia
   const poll=await h.api('/api/playground/music?id=synthetic-music-task',undefined,email,headers);assert.equal(poll.status,200);assert.equal((await poll.json()).status,'completed');assert.equal(calls,2);
  }finally{globalThis.fetch=original;}
 });
+
+test('custom lyrics reach Treblo v3 and are omitted for instrumental songs', async () => {
+ const h=harness(),email='lyrics@example.invalid';h.records.set('user_balance:'+email,'1');h.env.TREBLO_API_KEY='synthetic-treblo';
+ const original=globalThis.fetch;const received=[];
+ globalThis.fetch=async(url,options)=>{received.push(JSON.parse(options.body));return Response.json({task_id:'lyrics-task'});};
+ try {
+  const headers={'X-LingoFusion-Client-Token':'lf_play_secure_649f7'};
+  const lyrics='[Verse]\nAn original test line\n\n[Chorus]\nAnother test line';
+  for(const instrumental of [false,true]) {
+   const res=await h.api('/api/playground/music',{prompt:'Gentle indie pop',lyrics,instrumental},email,headers);
+   assert.equal(res.status,200,await res.clone().text());
+  }
+  assert.equal(received[0].lyrics,lyrics);
+  assert.equal(received[0].instrumental,false);
+  assert.equal(received[1].instrumental,true);
+  assert.equal('lyrics' in received[1],false);
+ } finally {globalThis.fetch=original;}
+});

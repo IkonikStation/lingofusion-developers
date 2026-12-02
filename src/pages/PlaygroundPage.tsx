@@ -398,6 +398,7 @@ export function PlaygroundPage({
   } | null>(null);
   const [selectedMusicModel, setSelectedMusicModel] = useState<string>("LingoFusion Music");
   const [musicDurationSeconds, setMusicDurationSeconds] = useState<number>(30);
+  const [musicLyrics, setMusicLyrics] = useState<string>("");
   const [musicInstrumental, setMusicInstrumental] = useState<boolean>(false);
   const [musicAudioUrl, setMusicAudioUrl] = useState<string | null>(null);
   const [musicRunning, setMusicRunning] = useState<boolean>(false);
@@ -1398,6 +1399,7 @@ export function PlaygroundPage({
       prompt,
       instrumental: musicInstrumental,
       force_instrumental: musicInstrumental,
+      ...(!musicInstrumental && musicLyrics.trim() ? { lyrics: musicLyrics.trim() } : {}),
     };
 
     const gatewayUrl = DEFAULT_EDGE_GATEWAY_URL || getApiBaseUrl();
@@ -3273,6 +3275,7 @@ export function PlaygroundPage({
                         type="button"
                         onClick={() => {
                           setUserInput("");
+                          setMusicLyrics("");
                           setMusicAudioUrl(null);
                           setMusicRun(null);
                         }}
@@ -3295,6 +3298,26 @@ export function PlaygroundPage({
                     placeholder="Describe your track"
                     className="w-full flex-1 text-base leading-7 text-neutral-950 dark:text-white"
                   />
+                </div>
+                <div className="mt-4 flex flex-col gap-2">
+                  <label htmlFor="playground-music-lyrics" className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
+                    Custom lyrics (optional)
+                  </label>
+                  <textarea
+                    id="playground-music-lyrics"
+                    data-testid="playground-music-lyrics"
+                    value={musicLyrics}
+                    onChange={(event) => setMusicLyrics(event.target.value)}
+                    disabled={musicInstrumental || musicRunning}
+                    maxLength={40000}
+                    rows={8}
+                    placeholder="Paste your lyrics here. You can use [Verse] and [Chorus] labels."
+                    aria-describedby="playground-music-lyrics-help"
+                    className="w-full resize-y rounded-xl border border-neutral-200 bg-white p-3.5 text-sm leading-6 text-neutral-950 outline-none focus:border-neutral-400 disabled:opacity-50 dark:border-white/10 dark:bg-neutral-950 dark:text-white"
+                  />
+                  <p id="playground-music-lyrics-help" className="text-xs text-neutral-500 dark:text-neutral-400">
+                    {musicInstrumental ? "Turn off Instrumental to use custom lyrics." : "Leave blank to generate lyrics from your prompt. Up to 40,000 characters."}
+                  </p>
                 </div>
               </div>
 
