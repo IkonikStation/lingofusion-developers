@@ -2662,9 +2662,6 @@ export function PlaygroundPage({
                 )}
                 {mode === "image" && (
                   <>
-                    <span className="text-xs text-neutral-500 dark:text-neutral-400">
-                      GPT-2.6 Sunburst · {activeImageModel.resolution === "4k" ? "4K resolution" : "Standard resolution"}
-                    </span>
                     <label className="flex items-center gap-2 text-xs font-semibold">
                       Complexity
                       <select
