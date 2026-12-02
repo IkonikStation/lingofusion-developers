@@ -457,6 +457,7 @@ export function PlaygroundPage({
     );
     return match?.label ?? imageModels[0].label;
   });
+  const [imageComplexity, setImageComplexity] = useState<"low" | "medium" | "high">("medium");
   const [imageSource, setImageSource] = useState<string | null>(null);
   const [imageSourceName, setImageSourceName] = useState<string>("");
   const [imageUrl, setImageUrl] = useState<string>("");
@@ -1211,7 +1212,8 @@ export function PlaygroundPage({
     const payload: Record<string, unknown> = {
       model: activeImageModel.label,
       resolution: activeImageModel.resolution,
-      quality: activeImageModel.quality,
+      quality: imageComplexity,
+      size: activeImageModel.resolution === "4k" ? "3840x2160" : "1024x1024",
       from_language: fromLanguage,
       to_language: toLanguage,
       ...(imageSource ? { image: imageSource } : { image_url: trimmedUrl }),
@@ -2656,6 +2658,28 @@ export function PlaygroundPage({
                       ${(activeModel.input_per_million * (speedMode === "ultrafast" ? 6 : speedMode === "fast" ? 1.5 : 1)).toFixed(2)}/M in · $
                       {(activeModel.output_per_million * (speedMode === "ultrafast" ? 6 : speedMode === "fast" ? 1.5 : 1)).toFixed(2)}/M out
                     </span>
+                  </>
+                )}
+                {mode === "image" && (
+                  <>
+                    <span className="text-xs text-neutral-500 dark:text-neutral-400">
+                      GPT-2.6 Sunburst · {activeImageModel.resolution === "4k" ? "4K resolution" : "Standard resolution"}
+                    </span>
+                    <label className="flex items-center gap-2 text-xs font-semibold">
+                      Complexity
+                      <select
+                        aria-label="Complexity"
+                        data-testid="playground-image-complexity"
+                        value={imageComplexity}
+                        onChange={(event) => setImageComplexity(event.target.value as "low" | "medium" | "high")}
+                        disabled={imageRunning}
+                        className="h-8 rounded-xl border border-neutral-200 bg-white px-2.5 text-xs font-semibold text-neutral-900 outline-none transition focus:border-neutral-400 dark:border-white/15 dark:bg-neutral-950 dark:text-white"
+                      >
+                        <option value="low">Low</option>
+                        <option value="medium">Medium</option>
+                        <option value="high">High</option>
+                      </select>
+                    </label>
                   </>
                 )}
                 {mode === "voice" && (
