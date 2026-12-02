@@ -13,7 +13,7 @@
     "test:stripe-sandbox": "node scripts/test-stripe-sandbox.mjs",
     "test:transcription": "node --test scripts/test-transcription.mjs",
     "test:unlimited-balance": "node --test scripts/test-unlimited-balance.mjs",
-    "test:web-translation": "node --test scripts/test-web-translation.mjs scripts/test-music-session.mjs"
+    "test:web-translation": "node --test scripts/test-web-translation.mjs scripts/test-music-session.mjs scripts/test-music-playback.mjs"
   },
   "dependencies": {
     "@lmstudio/sdk": "^1.5.0",

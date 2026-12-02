@@ -1,3 +1,4 @@
+import { completedMusicUrl, toggleMusicPlayback } from "../../shared/musicPlayback.mjs";
 import { AskLingoFusionPanel } from "../components/AskLingoFusionPanel";
 import { LOOKUP_POLICY } from "../../shared/webTranslation.mjs";
 import { buildPromptMessages } from "../../shared/promptMessages.mjs";
@@ -1386,6 +1387,8 @@ export function PlaygroundPage({
     setErrorBanner(null);
     setMusicRunning(true);
     setMusicStreaming(false);
+    musicAudioRef.current?.pause();
+    setMusicPlaying(false);
     setMusicAudioUrl(null);
     setMusicRun(null);
 
@@ -1448,42 +1451,25 @@ export function PlaygroundPage({
         costUsd: songCost,
       });
 
-      // Poll until streaming is ready, and continue until fully completed
+      // Only attach the finished, replayable track. Never swap a playing
+      // temporary stream for another source when generation completes.
       const pollStart = Date.now();
-      let hasAttachedStream = false;
-
-      while (Date.now() - pollStart < 360000) {
-        await new Promise((r) => setTimeout(r, 2000));
+      let completedUrl = completedMusicUrl(data);
+      while (!completedUrl && Date.now() - pollStart < 360000) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
         const pollRes = await fetch(`${gatewayUrl}/api/playground/music?id=${encodeURIComponent(taskId)}`, {
           headers: musicHeaders,
+          cache: "no-store",
         });
-
         if (pollRes.ok) {
-          const pollData = await pollRes.json().catch(() => ({}));
-
-          // Live audio stream is ready (in ~12-15s)
-          if (pollData.status === "streaming" && pollData.audio_url && !hasAttachedStream) {
-            hasAttachedStream = true;
-            setMusicAudioUrl(pollData.audio_url);
-            setMusicStreaming(true);
-          }
-
-          // Full audio track completed and mastered
-          if (pollData.status === "completed" && pollData.audio_url) {
-            setMusicAudioUrl(pollData.audio_url);
-            setMusicStreaming(false);
-            setMusicRunning(false);
-            break;
-          }
-
-          if (pollData.status === "failed") {
-            throw new Error(pollData.error || "Music generation failed upstream");
-          }
-        } else if (pollRes.status >= 400 && pollRes.status !== 404) {
+          completedUrl = completedMusicUrl(await pollRes.json());
+        } else if (pollRes.status !== 404) {
           const errData = await pollRes.json().catch(() => ({}));
-          throw new Error(errData?.message || errData?.error || `Polling failed (HTTP ${pollRes.status})`);
+          throw new Error(errData?.message || `Polling failed (HTTP ${pollRes.status})`);
         }
       }
+      if (!completedUrl) throw new Error("Music generation timed out. Please try again.");
+      setMusicAudioUrl(completedUrl);
 
       await loadModelsAndState();
     } catch (err) {
@@ -1493,6 +1479,7 @@ export function PlaygroundPage({
       } else {
         setErrorBanner(message);
       }
+    } finally {
       setMusicRunning(false);
       setMusicStreaming(false);
     }
@@ -3374,13 +3361,10 @@ export function PlaygroundPage({
                             type="button"
                             onClick={() => {
                               if (!musicAudioRef.current) return;
-                              if (musicPlaying) {
-                                musicAudioRef.current.pause();
+                              void toggleMusicPlayback(musicAudioRef.current).catch(() => {
                                 setMusicPlaying(false);
-                              } else {
-                                musicAudioRef.current.play().catch(() => {});
-                                setMusicPlaying(true);
-                              }
+                                setErrorBanner("Unable to play this song. Try Listen again.");
+                              });
                             }}
                             data-testid="playground-music-play-toggle-btn"
                             className="pressable inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-neutral-950 px-5 text-xs font-semibold text-white shadow-xs transition hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
@@ -3403,6 +3387,12 @@ export function PlaygroundPage({
                             src={musicAudioUrl}
                             controls
                             autoPlay
+                            preload="auto"
+                            onLoadedMetadata={(event) => {
+                              const duration = event.currentTarget.duration;
+                              if (Number.isFinite(duration)) setMusicRun((run) => run ? { ...run, durationSeconds: Math.round(duration) } : run);
+                            }}
+                            onError={() => { setMusicPlaying(false); setErrorBanner("The song could not be loaded. Try Listen again or download the audio."); }}
                             onPlay={() => setMusicPlaying(true)}
                             onPause={() => setMusicPlaying(false)}
                             onEnded={() => setMusicPlaying(false)}
