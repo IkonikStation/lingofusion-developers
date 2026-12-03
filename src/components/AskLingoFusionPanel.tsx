@@ -30,7 +30,7 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
   const token = getCurrentUser().sessionToken;
   const draft = input.trim();
   const nextMessages: Message[] = [...messages, { role: "user", content: draft }];
-  const body = draft ? JSON.stringify({ model, messages: nextMessages.map(({ role, content }) => ({ role, content })), max_completion_tokens: 4096, stream: true }) : "";
+  const body = draft ? JSON.stringify({ model, messages: nextMessages.map(({ role, content }) => ({ role, content })), max_completion_tokens: 4096, reasoning_effort: "none", stream: true }) : "";
   const maximum = quote?.body === body ? quote.maximum : undefined;
 
   useEffect(() => () => { abort.current?.abort(); }, []);
@@ -140,11 +140,17 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
     }
   }
 
+  const latestReply = messages[messages.length - 1];
+  const headerCost = latestReply?.role === "assistant" && latestReply.content ? latestReply : undefined;
+
   return (
     <section className={`ask-chat mt-5 ${messages.length || interruptedAnswer ? "ask-chat-started" : ""}`} aria-label={model}>
       <header className="ask-chat-header">
         <h2>Ask LingoFusion</h2>
-        <button type="button" className="ask-new-chat" title="New chat" aria-label="New chat" disabled={busy || (!messages.length && !interruptedAnswer)} onClick={() => { setMessages([]); setError(""); setInput(""); setInterruptedAnswer(""); setCopied(undefined); retry.current = undefined; composer.current?.focus(); }}><MessageSquarePlus size={16} /> New chat</button>
+        <div className="ask-header-actions">
+          {headerCost?.cost !== undefined && <span className="ask-header-cost" aria-label={headerCost.settled ? "Response cost" : "Running response cost"} title={headerCost.settled ? "Final charge confirmed by provider usage" : "Running token cost; finalized when provider usage arrives"}>${headerCost.cost.toFixed(6)}</span>}
+          {!busy && <button type="button" className="ask-new-chat" title="New chat" aria-label="New chat" disabled={busy || (!messages.length && !interruptedAnswer)} onClick={() => { setMessages([]); setError(""); setInput(""); setInterruptedAnswer(""); setCopied(undefined); retry.current = undefined; composer.current?.focus(); }}><MessageSquarePlus size={16} /> New chat</button>}
+        </div>
       </header>
       <div className="ask-chat-body">
         <div ref={scroll} className="ask-chat-scroll" role="log" aria-label="Conversation" aria-live="off" onScroll={() => {
@@ -155,8 +161,7 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
             <h3>Start a conversation</h3>
             <p>Send a message to get started.</p>
           </div> : <div className="ask-messages">{messages.map((message, index) => <article key={index} className={`ask-message ask-message-${message.role}`} aria-label={message.role === "user" ? "You" : model}>
-            <div className="ask-message-content">{message.role === "assistant" && message.content ? <ChatText text={message.content} /> : message.content || <span className="ask-thinking" role="status">Thinking<span>…</span></span>}</div>
-            {message.role === "assistant" && message.content && message.cost !== undefined && <p className="ask-message-cost" aria-label={message.settled ? "Response cost" : "Running response cost"} title={message.settled ? "Final charge confirmed by provider usage" : "Running token cost; finalized when provider usage arrives"}>${message.cost.toFixed(6)}</p>}
+            <div className="ask-message-content">{message.role === "assistant" && message.content ? <ChatText text={message.content} cursor={busy && index === messages.length - 1 && !message.settled} /> : message.content || <span className="ask-stream-dot" aria-hidden="true" />}</div>
             {message.role === "assistant" && message.content && !(busy && index === messages.length - 1) && <button type="button" className="ask-icon-button ask-copy" aria-label="Copy response" title="Copy response" onClick={async () => { try { await navigator.clipboard.writeText(message.content); setCopied(index); } catch { setError("Could not copy the response. Select the text to copy it manually."); } }}>{copied === index ? <Check size={15} /> : <Copy size={15} />}</button>}
           </article>)}{interruptedAnswer && <article className="ask-message ask-message-assistant" aria-label="Interrupted response"><div className="ask-assistant-label">Interrupted response</div><div className="ask-message-content">{interruptedAnswer}</div></article>}</div>}
         </div>
@@ -178,12 +183,14 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
 }
 
 // Render common chat formatting as React text nodes; model output is never HTML.
-function ChatText({ text }: { text: string }) {
+function ChatText({ text, cursor = false }: { text: string; cursor?: boolean }) {
+  const blocks = text.split("```");
+  const dot = <span className="ask-stream-dot" aria-hidden="true" />;
   const inline = (line: string) => line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) =>
     part.startsWith("**") ? <strong key={i}>{part.slice(2, -2)}</strong> : part.startsWith("`") ? <code key={i}>{part.slice(1, -1)}</code> : part);
-  return <>{text.split("```").map((block, i) => i % 2
-    ? <pre key={i}><code>{block.replace(/^[a-zA-Z0-9+#.-]*\n/, "")}</code></pre>
+  return <>{blocks.map((block, i) => i % 2
+    ? <pre key={i}><code>{block.replace(/^[a-zA-Z0-9+#.-]*\n/, "")}{cursor && i === blocks.length - 1 && dot}</code></pre>
     : <div key={i}>{block.split("\n").map((line, j) => /^#{1,6} /.test(line)
-      ? <p className="ask-text-heading" key={j}>{inline(line.replace(/^#{1,6} /, ""))}</p>
-      : <div key={j}>{inline(line) || <br />}</div>)}</div>)}</>;
+      ? <p className="ask-text-heading" key={j}>{inline(line.replace(/^#{1,6} /, ""))}{cursor && i === blocks.length - 1 && j === block.split("\n").length - 1 && dot}</p>
+      : <div key={j}>{inline(line) || (!cursor && <br />)}{cursor && i === blocks.length - 1 && j === block.split("\n").length - 1 && dot}</div>)}</div>)}</>;
 }

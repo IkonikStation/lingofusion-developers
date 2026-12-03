@@ -168,6 +168,7 @@ test('Ask uses Luna and bills system input at $2 input / $5 output per million',
     const payload = JSON.parse(options.body);
     assert.equal(payload.messages[0].role, 'system');
     assert.equal(payload.model, 'gpt-6-luna');
+    assert.equal(payload.reasoning_effort, 'none');
     return Response.json({ id: 'ask-provider-test', model: 'gpt-6-luna', choices: [{ message: { content: 'Hello!' } }],
       usage: { prompt_tokens: 900, completion_tokens: 2 } });
   };
@@ -313,4 +314,13 @@ test('Ask bills every provider input and output token at retail, including cache
   assert.ok(price.billed_input_tokens > prepared.userTokens);
   // Cache discounts and hidden reasoning never remove tokens from retail billing.
   assert.equal(verifyAndPrice(prepared, { ...evidence, usage: { prompt_tokens: input, completion_tokens: 100 } }).cost_usd, price.cost_usd);
+});
+
+
+test('Ask always disables reasoning even when a caller requests it', () => {
+  for (const override of [{}, { reasoning: true }, { reasoning_enabled: true, reasoning_effort: 'high' }, { max: true, max_reasoning: true }]) {
+    const prepared = prepareTextRequest({ model: 'Ask LingoFusion', messages: [{ role: 'user', content: 'Hello' }], ...override });
+    assert.equal(prepared.payload.model, 'gpt-6-luna');
+    assert.equal(prepared.payload.reasoning_effort, 'none');
+  }
 });
