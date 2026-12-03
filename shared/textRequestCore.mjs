@@ -43,7 +43,7 @@ export function prepareTextRequest(body, count = byteBound, exact = false, nowMs
   if (!cacheWritesEnabled) prompt.cacheOptions = { mode: 'explicit', ttl: '30m' };
   const system = prompt.text + (webSearch ? "\n\n" + LOOKUP_POLICY : "");
   if (webSearch) prompt.messages.push({role: "system", content: LOOKUP_POLICY});
-  if (policy.conversationInputOnly && !exact) {
+  if ((policy.model === 'Ask LingoFusion' || policy.conversationInputOnly) && !exact) {
     count = countConversationTokens;
     exact = true;
   }

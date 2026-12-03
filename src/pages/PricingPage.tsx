@@ -276,7 +276,7 @@ export function PricingPage({
               ))}
             </SelectField>
             <NumberField
-              label={selectedTextModel.model === "Ask LingoFusion" ? "Conversation input tokens" : "Total input tokens"}
+              label={"Total input tokens"}
               min={0}
               max={Infinity}
               step={1000}

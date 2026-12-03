@@ -55,7 +55,7 @@ export const textModels: TextModel[] = [
     recommended: true,
   },
   { model: "LingoFusion Pro", inputUsd: 3.50, outputUsd: 20.00 },
-  { model: "Ask LingoFusion", inputUsd: 5.00, outputUsd: 20.00 },
+  { model: "Ask LingoFusion", inputUsd: 2.00, outputUsd: 5.00 },
   { model: "ExplainFusion", inputUsd: 2.00, outputUsd: 0.50 },
   { model: "LingoFusion Ultra", inputUsd: 20.00, outputUsd: 120.00 },
 ];

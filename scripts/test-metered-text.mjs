@@ -158,7 +158,7 @@ test('gateway quote makes no paid request; settlement/replay bills full input an
   } finally { globalThis.fetch = original; }
 });
 
-test('Ask quote, usage receipt and wallet exclude hosted system tokens', async () => {
+test('Ask uses Luna and bills system input at $2 input / $5 output per million', async () => {
   const h = harness(), email = 'ask@example.com';
   h.records.set(`user_balance:${email}`, '1');
   h.env.OPENAI_API_KEY = 'synthetic-only';
@@ -167,22 +167,24 @@ test('Ask quote, usage receipt and wallet exclude hosted system tokens', async (
   globalThis.fetch = async (_url, options) => {
     const payload = JSON.parse(options.body);
     assert.equal(payload.messages[0].role, 'system');
-    return Response.json({ id: 'ask-provider-test', model: 'gpt-6-sol', choices: [{ message: { content: 'Hello!' } }],
+    assert.equal(payload.model, 'gpt-6-luna');
+    return Response.json({ id: 'ask-provider-test', model: 'gpt-6-luna', choices: [{ message: { content: 'Hello!' } }],
       usage: { prompt_tokens: 900, completion_tokens: 2 } });
   };
   try {
     const quote = await (await h.api('/api/pricing/text', body, email)).json();
-    assert.equal(quote.input_tokens, 1);
-    assert.equal(quote.maximum_cost_usd, 0.000205);
+    assert.ok(quote.input_tokens > 900);
+    assert.ok(quote.estimated_input_tokens > 1);
+    assert.equal(quote.maximum_cost_usd, Math.ceil((quote.input_tokens * 2 + 10 * 5)) / 1e6);
     const headers = { 'Idempotency-Key': 'ask-one', 'X-LingoFusion-Client-Token': 'lf_play_secure_649f7' };
     const response = await h.api('/api/playground/chat', { ...body, max_cost_usd: quote.maximum_cost_usd }, email, headers);
     assert.equal(response.status, 200, await response.clone().text());
     const receipt = await response.json();
-    assert.equal(receipt.usage.prompt_tokens, 1);
-    assert.equal(receipt.usage.total_tokens, 3);
-    assert.equal(receipt.billed_usd, 0.000045);
-    assert.equal(receipt.balance_usd, 0.999955);
-    assert.equal(h.records.get(`user_balance:${email}`), '0.999955');
+    assert.equal(receipt.usage.prompt_tokens, 900);
+    assert.equal(receipt.usage.total_tokens, 902);
+    assert.equal(receipt.billed_usd, 0.001810);
+    assert.equal(receipt.balance_usd, 0.99819);
+    assert.equal(h.records.get(`user_balance:${email}`), '0.99819');
   } finally { globalThis.fetch = original; }
 });
 

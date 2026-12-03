@@ -15,7 +15,8 @@ export async function meteredText(request, env, auth, respond, quoteOnly = false
   const { maximum, policy, payload, userTokens } = prepared;
   if (quoteOnly) return respond({ model: policy.model, pricing_version: TEXT_PRICING_VERSION,
     maximum_cost_usd: maximum.cost_usd, maximum_service_fee_usd: 0,
-    input_tokens: maximum.billed_input_tokens, customer_input_tokens: prepared.exactInputCount ? userTokens : null, input_count_is_upper_bound: !prepared.exactInputCount, instruction_tokens_estimate: prepared.systemTokens, max_completion_tokens: prepared.maxOutput,
+    estimated_input_tokens: prepared.exactInputCount ? prepared.systemTokens + prepared.userTokenUpperBound + prepared.payload.messages.length * 3 + 3 : null,
+    input_tokens: maximum.billed_input_tokens, customer_input_tokens: prepared.exactInputCount ? userTokens : null, input_count_is_upper_bound: !policy.conversationInputOnly || !prepared.exactInputCount, instruction_tokens_estimate: prepared.systemTokens, max_completion_tokens: prepared.maxOutput,
     billed_input_tokens: maximum.billed_input_tokens,
     promotion: prepared.promotion || null,
     notice: policy.conversationInputOnly

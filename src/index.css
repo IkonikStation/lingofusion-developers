@@ -1330,38 +1330,48 @@ a {
   [dir="rtl"] #site-navigation.invisible { transform: translateX(100%); }
 }
 
-/* Ask LingoFusion: conversation and composer. */
-.ask-chat { color: var(--playground-ink); }
-.ask-chat-header { display: flex; justify-content: flex-end; max-width: 780px; margin: auto; padding: 0 20px; }
-.ask-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 9px; color: var(--playground-muted); }
+/* Ask LingoFusion chat */
+.ask-chat { color: var(--playground-ink); border: 1px solid var(--playground-line); border-radius: 12px; overflow: hidden; background: var(--playground-surface); display: flex; flex-direction: column; }
+.ask-chat-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 22px; border-bottom: 1px solid var(--playground-line); }
+.ask-chat-header h2 { font-size: 14px; font-weight: 600; }
+.ask-new-chat { display: flex; align-items: center; gap: 7px; padding: 8px 10px; font-size: 12px; border-radius: 7px; color: var(--playground-muted); }
+.ask-new-chat:hover { background: #88888815; color: var(--playground-ink); }
+.ask-new-chat:disabled { opacity: .3; }
+.ask-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 7px; color: var(--playground-muted); }
 .ask-icon-button:hover { background: #88888815; color: var(--playground-ink); }
-.ask-icon-button:disabled { opacity: .35; }
 .ask-chat-body { position: relative; }
-.ask-chat-scroll { height: clamp(240px, 40dvh, 540px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.ask-welcome { display: grid; place-items: center; height: 100%; padding: 24px; text-align: center; }
-.ask-welcome h3 { font-size: clamp(23px, 3vw, 30px); letter-spacing: -.035em; font-weight: 500; line-height: 1.3; }
-.ask-messages { max-width: 780px; margin: auto; padding: 24px 24px 36px; display: flex; flex-direction: column; gap: 28px; }
-.ask-message { min-width: 0; font-size: 14px; line-height: 1.85; }
-.ask-message-user { align-self: flex-end; max-width: 85%; padding: 10px 18px; border-radius: 20px; background: #88888814; }
+.ask-chat-scroll { height: clamp(220px, 35dvh, 480px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.ask-welcome { display: flex; flex-direction: column; justify-content: center; height: 100%; padding: 32px; max-width: 780px; margin: auto; }
+.ask-welcome h3 { font-size: 20px; letter-spacing: -.025em; font-weight: 500; }
+.ask-welcome p { margin-top: 8px; font-size: 13px; color: var(--playground-muted); }
+.ask-messages { max-width: 780px; margin: auto; padding: 28px 24px; display: flex; flex-direction: column; gap: 28px; }
+.ask-message { min-width: 0; font-size: 14px; line-height: 1.8; }
+.ask-message-user { align-self: flex-end; max-width: 85%; padding: 10px 16px; border-radius: 16px 16px 4px 16px; background: #88888818; }
 .ask-message-assistant { width: 100%; }
 .ask-assistant-label { margin-bottom: 8px; font-size: 12px; color: var(--playground-muted); }
 .ask-message-content { white-space: pre-wrap; overflow-wrap: anywhere; }
-.ask-thinking { color: var(--playground-muted); }
-.ask-copy { width: 28px; height: 28px; margin-top: 8px; }
-.ask-jump { position: absolute; bottom: 8px; left: calc(50% - 17px); background: var(--playground-surface); border: 1px solid var(--playground-line); border-radius: 50%; }
-.ask-composer-area { max-width: 780px; padding: 12px 24px 32px; margin: auto; }
-.ask-composer { position: relative; border: 1px solid var(--playground-line); border-radius: 25px; padding: 17px 58px 17px 20px; background: var(--playground-surface); }
+.ask-message-content pre { white-space: pre; overflow-x: auto; padding: 16px; border: 1px solid var(--playground-line); border-radius: 8px; margin: 12px 0; background: #8888880c; }
+.ask-message-content code { font-family: ui-monospace, monospace; font-size: .9em; }
+.ask-text-heading { font-weight: 600; font-size: 1.1em; margin: 14px 0 6px; }
+.ask-thinking, .ask-message-cost { color: var(--playground-muted); }
+.ask-message-cost { font-size: 11px; margin-top: 12px; font-variant-numeric: tabular-nums; }
+.ask-copy { width: 26px; height: 26px; margin-top: 4px; }
+.ask-jump { position: absolute; bottom: 8px; left: calc(50% - 15px); background: var(--playground-surface); border: 1px solid var(--playground-line); border-radius: 50%; }
+.ask-composer-area { padding: 14px 22px; border-top: 1px solid var(--playground-line); }
+.ask-composer { position: relative; border: 1px solid var(--playground-line); border-radius: 10px; padding: 14px 58px 14px 16px; }
 .ask-composer:focus-within { border-color: var(--playground-muted); }
-.ask-composer textarea { display: block; width: 100%; min-height: 26px; max-height: 180px; resize: none; background: transparent; border: 0; outline: none; box-shadow: none; font-size: 14px; line-height: 1.8; padding: 0; }
+.ask-composer textarea { display: block; width: 100%; min-height: 28px; max-height: 180px; resize: none; background: transparent; border: 0; outline: none; box-shadow: none; font-size: 14px; line-height: 1.8; padding: 0; }
 .ask-composer textarea:focus-visible { outline: none; box-shadow: none; }
 .ask-composer textarea::placeholder { color: var(--playground-muted); }
-.ask-composer-toolbar > span { position: absolute; top: calc(100% + 8px); left: 20px; font-size: 10px; color: var(--playground-muted); }
-.ask-send { position: absolute; bottom: 13px; right: 12px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: var(--playground-surface); background: var(--playground-ink); }
+.ask-composer-toolbar > span { display: block; font-size: 10px; color: var(--playground-muted); }
+.ask-composer-toolbar > span:empty { display: none; }
+.ask-send { position: absolute; bottom: 11px; right: 11px; width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; color: var(--playground-surface); background: var(--playground-ink); }
 .ask-send:disabled { opacity: .25; cursor: default; }
-.ask-receipt { margin-top: 8px; text-align: right; font-size: 10px; color: var(--playground-muted); }
-.ask-error { font-size: 12px; color: #dc4545; padding: 10px 4px; overflow-wrap: anywhere; }
+.ask-error { font-size: 12px; color: #dc4545; padding: 0 0 10px; overflow-wrap: anywhere; }
 .ask-chat button:focus-visible { outline: 2px solid var(--playground-ink); outline-offset: 3px; }
 @media (max-width: 640px) {
-  .ask-messages { padding: 20px 8px 28px; }
-  .ask-composer-area { padding: 12px 0 24px; }
+  .ask-chat-header { padding: 12px 14px; }
+  .ask-messages { padding: 20px 16px; }
+  .ask-welcome { padding: 24px 16px; }
+  .ask-composer-area { padding: 12px; }
 }

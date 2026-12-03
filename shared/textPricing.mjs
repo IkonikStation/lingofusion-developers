@@ -11,7 +11,7 @@ export const TEXT_PRICE_POLICY = Object.freeze({
   'LingoFusion Pro': { upstream: 'gpt-6-sol', ri: 3500, ro: 20000, wi: 2000, wo: 10000, cached: 200, write: 2500 },
   'LingoFusion Pro Reasoning': { upstream: 'gpt-6.1-sol', ri: 3500, ro: 20000, wi: 2000, wo: 10000, cached: 100, write: 2500 },
   'LingoFusion Ultra': { upstream: 'gpt-6.2-astra', ri: 20000, ro: 120000, wi: 8000, wo: 40000, cached: 400, write: 10000 },
-  'Ask LingoFusion': { conversationInputOnly: true, upstream: 'gpt-6-sol', ri: 5000, ro: 20000, wi: 2000, wo: 10000, cached: 200, write: 2500 },
+  'Ask LingoFusion': { upstream: 'gpt-6-luna', ri: 2000, ro: 5000, wi: 100, wo: 500, cached: 10, write: 125 },
   ExplainFusion: { upstream: 'gpt-6-luna', ri: 2000, ro: 500, wi: 100, wo: 500, cached: 10, write: 125 },
 });
 
@@ -188,8 +188,8 @@ export function priceTextUsage({ policy, userTokens, outputTokens, rawInputToken
     BigInt(cacheWriteTokens) * BigInt(policy.write * inputMultiplier) +
     BigInt(cachedTokens) * BigInt(policy.cached * inputMultiplier) +
     BigInt(outputTokens) * BigInt(policy.wo * outputMultiplier);
-  // Ask LingoFusion absorbs the built-in prompt and framing. Other models
-  // bill the full provider input. Cache evidence only affects provider cost.
+  // Bill full provider input, including system instructions and framing.
+  // Cache evidence only affects provider cost.
   const billedInputTokens = policy.conversationInputOnly ? userTokens : rawInputTokens;
   const tokenCost = BigInt(billedInputTokens) * BigInt(Math.ceil(policy.ri * retailMultiplier)) +
     BigInt(outputTokens) * BigInt(Math.ceil(policy.ro * retailMultiplier));

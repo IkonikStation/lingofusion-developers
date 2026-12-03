@@ -398,7 +398,7 @@ export function ModelDetailPage({
             </div>
           ) : (
             <>
-              <p className="mb-4 text-xs leading-5 text-neutral-500">{modelName === "Ask LingoFusion" ? "Only conversation input and generated output are billed. The system prompt and message framing are excluded." : "Total input is billed at the displayed input rate. Output includes reasoning tokens. There is no additional service fee. Playground shows the maximum price before translation; some processing modes may be unavailable."}</p>
+              <p className="mb-4 text-xs leading-5 text-neutral-500">{"Total input is billed at the displayed input rate. Output includes reasoning tokens. There is no additional service fee. Playground shows the maximum price before translation; some processing modes may be unavailable."}</p>
               {activePrice.promotion ? (
                 <BlackFridaySpotlightCard
                   modelName={modelName}

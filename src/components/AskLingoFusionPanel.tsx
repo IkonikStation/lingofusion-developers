@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Check, Copy, MessageSquarePlus, Square } from "lucide-react";
 import { getCurrentUser } from "../data/auth";
 import { DEFAULT_EDGE_GATEWAY_URL } from "../data/browserApi";
+import { countTokens } from "../lib/tokenizer";
 import { readChatStream } from "../../shared/chatStream.mjs";
 
-type Message = { role: "user" | "assistant"; content: string };
+type Message = { role: "user" | "assistant"; content: string; cost?: number; settled?: boolean };
 const model = "Ask LingoFusion";
 
 export function AskLingoFusionPanel({ onBalance, onSignIn }: {
@@ -14,10 +15,9 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [interruptedAnswer, setInterruptedAnswer] = useState("");
-  const [quote, setQuote] = useState<{ body: string; maximum: number }>();
+  const [quote, setQuote] = useState<{ body: string; maximum: number; inputTokens: number }>();
   const [quoteError, setQuoteError] = useState("");
   const [error, setError] = useState("");
-  const [receipt, setReceipt] = useState<{ billed: number; input: number; output: number }>();
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState<number>();
   const [atBottom, setAtBottom] = useState(true);
@@ -30,7 +30,7 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
   const token = getCurrentUser().sessionToken;
   const draft = input.trim();
   const nextMessages: Message[] = [...messages, { role: "user", content: draft }];
-  const body = draft ? JSON.stringify({ model, messages: nextMessages, max_completion_tokens: 4096, stream: true }) : "";
+  const body = draft ? JSON.stringify({ model, messages: nextMessages.map(({ role, content }) => ({ role, content })), max_completion_tokens: 4096, stream: true }) : "";
   const maximum = quote?.body === body ? quote.maximum : undefined;
 
   useEffect(() => () => { abort.current?.abort(); }, []);
@@ -56,7 +56,7 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
         });
         const data = await response.json();
         if (!response.ok || !Number.isFinite(data.maximum_cost_usd)) throw new Error(data.message || "Price estimate unavailable.");
-        if (!controller.signal.aborted) setQuote({ body, maximum: data.maximum_cost_usd });
+        if (!controller.signal.aborted) setQuote({ body, maximum: data.maximum_cost_usd, inputTokens: data.estimated_input_tokens ?? data.input_tokens });
       } catch (cause) {
         if (!controller.signal.aborted) setQuoteError(cause instanceof Error ? cause.message : "Price estimate unavailable.");
       }
@@ -76,15 +76,15 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
     const conversation = [...nextMessages];
     let answer = "";
     let completed = false;
+    const estimatedInputCost = (quote?.inputTokens ?? 0) * 2 / 1e6;
     follow.current = true;
     setAtBottom(true);
     setBusy(true);
     setError("");
-    setReceipt(undefined);
     setInterruptedAnswer("");
     setCopied(undefined);
     setInput("");
-    setMessages([...conversation, { role: "assistant", content: "" }]);
+    setMessages([...conversation, { role: "assistant", content: "", cost: estimatedInputCost }]);
     try {
       const response = await fetch(`${DEFAULT_EDGE_GATEWAY_URL}/api/playground/chat`, {
         method: "POST",
@@ -106,12 +106,12 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
         const content = data.choices?.[0]?.delta?.content ?? data.choices?.[0]?.message?.content;
         if (typeof content === "string") {
           answer += content;
-          setMessages([...conversation, { role: "assistant", content: answer }]);
+          setMessages([...conversation, { role: "assistant", content: answer, cost: estimatedInputCost + countTokens(answer) * 5 / 1e6 }]);
         }
         const billed = data.billed_usd ?? data.cost_usd ?? data.usage?.cost_usd;
         if (Number.isFinite(billed) && Number.isFinite(data.usage?.billed_input_tokens) && Number.isFinite(data.usage?.completion_tokens)) {
           completed = true;
-          setReceipt({ billed, input: data.usage.billed_input_tokens, output: data.usage.completion_tokens });
+          setMessages([...conversation, { role: "assistant", content: answer, cost: billed, settled: true }]);
         }
         const balance = data.balance_usd ?? data.usage?.balance_usd;
         if (Number.isFinite(balance)) onBalance(balance);
@@ -141,19 +141,22 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
   }
 
   return (
-    <section className="ask-chat mt-5" aria-label={model}>
-      {(messages.length > 0 || interruptedAnswer) && <header className="ask-chat-header">
-        <button type="button" className="ask-icon-button" title="New chat" aria-label="New chat" disabled={busy || (!messages.length && !interruptedAnswer)} onClick={() => { setMessages([]); setError(""); setReceipt(undefined); setInput(""); setInterruptedAnswer(""); setCopied(undefined); retry.current = undefined; composer.current?.focus(); }}><MessageSquarePlus size={19} /></button>
-      </header>}
+    <section className={`ask-chat mt-5 ${messages.length || interruptedAnswer ? "ask-chat-started" : ""}`} aria-label={model}>
+      <header className="ask-chat-header">
+        <h2>Ask LingoFusion</h2>
+        <button type="button" className="ask-new-chat" title="New chat" aria-label="New chat" disabled={busy || (!messages.length && !interruptedAnswer)} onClick={() => { setMessages([]); setError(""); setInput(""); setInterruptedAnswer(""); setCopied(undefined); retry.current = undefined; composer.current?.focus(); }}><MessageSquarePlus size={16} /> New chat</button>
+      </header>
       <div className="ask-chat-body">
         <div ref={scroll} className="ask-chat-scroll" role="log" aria-label="Conversation" aria-live="off" onScroll={() => {
           const area = scroll.current;
           if (area) { follow.current = area.scrollHeight - area.scrollTop - area.clientHeight < 70; setAtBottom(follow.current); }
         }}>
           {!messages.length && !interruptedAnswer ? <div className="ask-welcome">
-            <h3>What can I help you with?</h3>
+            <h3>Start a conversation</h3>
+            <p>Send a message to get started.</p>
           </div> : <div className="ask-messages">{messages.map((message, index) => <article key={index} className={`ask-message ask-message-${message.role}`} aria-label={message.role === "user" ? "You" : model}>
-            <div className="ask-message-content">{message.content || <span className="ask-thinking" role="status">Thinking<span>…</span></span>}</div>
+            <div className="ask-message-content">{message.role === "assistant" && message.content ? <ChatText text={message.content} /> : message.content || <span className="ask-thinking" role="status">Thinking<span>…</span></span>}</div>
+            {message.role === "assistant" && message.cost !== undefined && <p className="ask-message-cost" aria-label={message.settled ? "Response cost" : "Estimated response cost"}>{message.settled ? "" : "Est. "}${message.cost.toFixed(6)}{busy && index === messages.length - 1 ? " · Generating" : ""}</p>}
             {message.role === "assistant" && message.content && !(busy && index === messages.length - 1) && <button type="button" className="ask-icon-button ask-copy" aria-label="Copy response" title="Copy response" onClick={async () => { try { await navigator.clipboard.writeText(message.content); setCopied(index); } catch { setError("Could not copy the response. Select the text to copy it manually."); } }}>{copied === index ? <Check size={15} /> : <Copy size={15} />}</button>}
           </article>)}{interruptedAnswer && <article className="ask-message ask-message-assistant" aria-label="Interrupted response"><div className="ask-assistant-label">Interrupted response</div><div className="ask-message-content">{interruptedAnswer}</div></article>}</div>}
         </div>
@@ -163,14 +166,24 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
         {(error || quoteError) && <p role="alert" className="ask-error">{error || quoteError}</p>}
         <form className="ask-composer" onSubmit={event => { event.preventDefault(); void send(); }}>
           <label className="sr-only" htmlFor="ask-lingofusion-message">Message Ask LingoFusion</label>
-          <textarea ref={composer} id="ask-lingofusion-message" rows={1} disabled={busy} value={input} onChange={event => setInput(event.target.value)} placeholder="Message Ask LingoFusion…" onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }} />
+          <textarea ref={composer} id="ask-lingofusion-message" rows={1} disabled={busy} value={input} onChange={event => setInput(event.target.value)} placeholder="Write a message…" onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }} />
           <div className="ask-composer-toolbar"><span>{busy ? "Replying live…" : maximum !== undefined ? `Up to $${maximum.toFixed(6)}` : draft && token && !quoteError ? "Estimating cost…" : ""}</span>
             {busy ? <button type="button" className="ask-send" aria-label="Stop receiving response" title="Stop receiving response" onClick={() => abort.current?.abort()}><Square size={14} fill="currentColor" /></button> : <button type="submit" className="ask-send" disabled={!draft || (!!token && maximum === undefined)} aria-label={token ? "Send message" : "Sign in to chat"} title={token ? "Send message" : "Sign in to chat"}><ArrowUp size={20} /></button>}
           </div>
         </form>
-        {receipt && <p className="ask-receipt" role="status">${receipt.billed.toFixed(6)} USD</p>}
         <span className="sr-only" role="status">{busy ? "LingoFusion is responding" : messages.length ? "Response finished" : "Ready to chat"}</span>
       </div>
     </section>
   );
+}
+
+// Render common chat formatting as React text nodes; model output is never HTML.
+function ChatText({ text }: { text: string }) {
+  const inline = (line: string) => line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) =>
+    part.startsWith("**") ? <strong key={i}>{part.slice(2, -2)}</strong> : part.startsWith("`") ? <code key={i}>{part.slice(1, -1)}</code> : part);
+  return <>{text.split("```").map((block, i) => i % 2
+    ? <pre key={i}><code>{block.replace(/^[a-zA-Z0-9+#.-]*\n/, "")}</code></pre>
+    : <div key={i}>{block.split("\n").map((line, j) => /^#{1,6} /.test(line)
+      ? <p className="ask-text-heading" key={j}>{inline(line.replace(/^#{1,6} /, ""))}</p>
+      : <div key={j}>{inline(line) || <br />}</div>)}</div>)}</>;
 }
