@@ -27,14 +27,20 @@ export function FlagshipModelWheel({ models, onOpenModel }: {
       const depth = Math.cos(theta);
       if (depth > front) { front = depth; closest = i; }
       const enlarged = zoom.current === i;
-      const stageWidth = card.parentElement?.clientWidth ?? 1000;
-      const halfWidth = card.offsetWidth * (enlarged ? 1.65 : 1) / 2;
-      const orbitX = stageWidth * (50 + Math.sin(theta) * 29) / 100;
-      card.style.left = `${enlarged ? Math.max(halfWidth + 8, Math.min(stageWidth - halfWidth - 8, orbitX)) : orbitX}px`;
-      card.style.top = `${46 + depth * 10}%`;
-      card.style.transform = `translate(-50%, -50%) perspective(900px) rotateY(${enlarged ? 0 : -Math.sin(theta) * 24}deg) scale(${enlarged ? 1.65 : .68 + (depth + 1) * .18})`;
-      card.style.zIndex = enlarged ? '20' : String(Math.round((depth + 1) * 5));
-      card.style.opacity = enlarged ? '1' : String(.55 + (depth + 1) * .225);
+      const stage = card.parentElement;
+      const width = stage?.clientWidth ?? 640;
+      const height = stage?.clientHeight ?? 640;
+      const radius = Math.min(width, height) * .30;
+      const scale = enlarged ? 1.65 : 1;
+      const halfWidth = card.offsetWidth * scale / 2;
+      const halfHeight = card.offsetHeight * scale / 2;
+      const x = width / 2 + Math.sin(theta) * radius;
+      const y = height / 2 - Math.cos(theta) * radius;
+      card.style.left = `${enlarged ? Math.max(halfWidth + 8, Math.min(width - halfWidth - 8, x)) : x}px`;
+      card.style.top = `${enlarged ? Math.max(halfHeight + 8, Math.min(height - halfHeight - 8, y)) : y}px`;
+      card.style.transform = `translate(-50%, -50%) scale(${scale})`;
+      card.style.zIndex = enlarged ? '20' : '1';
+      card.style.opacity = '1';
       card.dataset.enlarged = String(enlarged);
     });
     const next = zoom.current ?? closest;
@@ -67,7 +73,7 @@ export function FlagshipModelWheel({ models, onOpenModel }: {
     }} onPointerDown={event => {
       if (!event.isPrimary || event.button !== 0) return;
       const rect = event.currentTarget.getBoundingClientRect();
-      const bearing = Math.atan2((event.clientY - rect.top - rect.height * .46) / (rect.height * .1), (event.clientX - rect.left - rect.width / 2) / (rect.width * .29));
+      const bearing = Math.atan2(event.clientY - rect.top - rect.height / 2, event.clientX - rect.left - rect.width / 2);
       const card = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-wheel-index]');
       magnify(card ? Number(card.dataset.wheelIndex) : null);
       suppressClick.current = false;
@@ -79,10 +85,10 @@ export function FlagshipModelWheel({ models, onOpenModel }: {
       if (!start || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) < 8 && !start.moved) return;
       start.moved = true;
       const rect = event.currentTarget.getBoundingClientRect();
-      const bearing = Math.atan2((event.clientY - rect.top - rect.height * .46) / (rect.height * .1), (event.clientX - rect.left - rect.width / 2) / (rect.width * .29));
+      const bearing = Math.atan2(event.clientY - rect.top - rect.height / 2, event.clientX - rect.left - rect.width / 2);
       // Unwrap the angular movement so crossing twelve o'clock never jumps.
       const delta = Math.atan2(Math.sin(bearing - start.bearing), Math.cos(bearing - start.bearing));
-      angle.current = (angle.current - delta * 180 / Math.PI) % 360;
+      angle.current = (angle.current + delta * 180 / Math.PI) % 360;
       start.bearing = bearing;
       zoom.current = null;
       paintRef.current();
@@ -98,7 +104,13 @@ export function FlagshipModelWheel({ models, onOpenModel }: {
     }} onPointerCancel={() => { drag.current = null; setDragging(false); magnify(null); }}
       onLostPointerCapture={() => { if (drag.current) { drag.current = null; setDragging(false); magnify(null); } }}>
 
-      <div className="model-wheel-orbit" aria-hidden="true" />
+      <svg className="model-wheel-orbit" viewBox="0 0 200 200" aria-hidden="true">
+        <circle cx="100" cy="100" r="98" />
+        {Array.from({ length: 12 }, (_, hour) => {
+          const theta = hour * Math.PI / 6;
+          return <line key={hour} x1={100 + Math.sin(theta) * 91} y1={100 - Math.cos(theta) * 91} x2={100 + Math.sin(theta) * 98} y2={100 - Math.cos(theta) * 98} />;
+        })}
+      </svg>
       {models.map((item, index) => <button key={item.model} type="button"
         ref={element => { cards.current[index] = element; }} data-wheel-index={index}
         className={`model-wheel-card model-wheel-card-${index}`}
