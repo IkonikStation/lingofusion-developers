@@ -1329,3 +1329,61 @@ a {
 @media (max-width: 1023px) {
   [dir="rtl"] #site-navigation.invisible { transform: translateX(100%); }
 }
+
+/* Ask LingoFusion conversation workspace */
+.ask-chat { color: var(--playground-ink); border: 1px solid var(--playground-line); border-radius: 18px; background: var(--playground-surface); overflow: hidden; }
+.ask-chat-header { display: flex; align-items: center; justify-content: space-between; padding: 14px 22px; border-bottom: 1px solid var(--playground-line); }
+.ask-chat-header h2 { font-size: 14px; font-weight: 600; }
+.ask-chat-badge { font-size: 10px; color: var(--playground-muted); border: 1px solid var(--playground-line); border-radius: 6px; padding: 2px 6px; margin-left: 4px; }
+.ask-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 9px; color: var(--playground-muted); transition: background .15s, color .15s; }
+.ask-icon-button:hover { background: #88888815; color: var(--playground-ink); }
+.ask-icon-button:disabled { opacity: .35; cursor: default; }
+.ask-chat-body { position: relative; }
+.ask-chat-scroll { height: clamp(300px, 48dvh, 620px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.ask-welcome { max-width: 700px; margin: auto; padding: 42px 24px 28px; text-align: center; }
+.ask-welcome-icon { width: 52px; height: 52px; display: grid; place-items: center; margin: 0 auto 18px; border: 1px solid var(--playground-line); border-radius: 17px; }
+.ask-eyebrow { font-size: 10px; letter-spacing: .16em; font-weight: 600; color: var(--playground-muted); }
+.ask-welcome h3 { margin: 9px 0; font-size: clamp(23px, 3vw, 32px); letter-spacing: -.035em; font-weight: 600; line-height: 1.2; }
+.ask-welcome > p:last-of-type { font-size: 13px; color: var(--playground-muted); line-height: 1.7; }
+.ask-suggestions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 28px; text-align: left; }
+.ask-suggestions button { text-align: left; position: relative; padding: 14px 30px 14px 15px; border: 1px solid var(--playground-line); border-radius: 13px; transition: background .15s, border-color .15s; }
+.ask-suggestions button:hover { background: #8888880c; border-color: var(--playground-muted); }
+.ask-suggestions span { font-size: 12px; font-weight: 600; }
+.ask-suggestions p { margin-top: 5px; font-size: 11px; line-height: 1.6; color: var(--playground-muted); }
+.ask-suggestions svg { position: absolute; right: 12px; top: 17px; color: var(--playground-muted); transform: rotate(45deg); }
+.ask-messages { max-width: 780px; margin: auto; padding: 28px 28px 40px; display: flex; flex-direction: column; gap: 30px; }
+.ask-message { min-width: 0; font-size: 14px; line-height: 1.85; }
+.ask-message-user { align-self: flex-end; max-width: 85%; padding: 10px 18px; border-radius: 20px 20px 5px 20px; background: #88888814; }
+.ask-message-assistant { width: 100%; }
+.ask-assistant-label { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; font-size: 12px; font-weight: 600; }
+.ask-message-content { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask-thinking { color: var(--playground-muted); }
+.ask-thinking span { animation: ask-pulse 1s ease-in-out infinite alternate; }
+@keyframes ask-pulse { to { opacity: .25; } }
+.ask-copy { width: 28px; height: 28px; margin-top: 10px; }
+.ask-jump { position: absolute; bottom: 12px; left: calc(50% - 17px); background: var(--playground-surface); border: 1px solid var(--playground-line); border-radius: 50%; box-shadow: 0 2px 8px #0001; }
+.ask-composer-area { max-width: 780px; padding: 0 24px 16px; margin: auto; }
+.ask-composer { border: 1px solid var(--playground-line); border-radius: 22px; padding: 15px 15px 10px; box-shadow: 0 3px 16px #00000005; }
+.ask-composer:focus-within { border-color: var(--playground-muted); }
+.ask-composer textarea { display: block; width: 100%; min-height: 36px; max-height: 180px; resize: none; background: transparent; border: 0; outline: none; box-shadow: none; font-size: 14px; line-height: 1.65; padding: 0 3px; }
+.ask-composer textarea::placeholder { color: var(--playground-muted); }
+.ask-composer-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.ask-composer-toolbar > span { font-size: 10px; color: var(--playground-muted); }
+.ask-send { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; color: var(--playground-surface); background: var(--playground-ink); transition: opacity .15s; }
+.ask-send:disabled { opacity: .25; cursor: default; }
+.ask-disclaimer { margin-top: 10px; text-align: center; font-size: 10px; color: var(--playground-muted); }
+.ask-pricing { margin-top: 8px; text-align: center; font-size: 10px; color: var(--playground-muted); }
+.ask-pricing summary { cursor: pointer; }
+.ask-pricing p { margin-top: 6px; }
+.ask-error { font-size: 12px; color: #dc4545; padding: 10px 4px; overflow-wrap: anywhere; }
+.ask-chat button:focus-visible { outline: 2px solid var(--playground-ink); outline-offset: 3px; }
+@media (max-width: 640px) {
+  .ask-chat-header { padding: 12px 15px; }
+  .ask-welcome { padding: 28px 18px 20px; }
+  .ask-suggestions { gap: 8px; margin-top: 20px; }
+  .ask-suggestions button { padding: 12px; }
+  .ask-suggestions svg { display: none; }
+  .ask-messages { padding: 22px 18px 30px; }
+  .ask-composer-area { padding: 0 12px 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .ask-thinking span { animation: none; } }
