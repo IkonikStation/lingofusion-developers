@@ -1363,8 +1363,6 @@ a {
 .ask-composer textarea { display: block; width: 100%; min-height: 28px; max-height: 180px; resize: none; background: transparent; border: 0; outline: none; box-shadow: none; font-size: 14px; line-height: 1.8; padding: 0; }
 .ask-composer textarea:focus-visible { outline: none; box-shadow: none; }
 .ask-composer textarea::placeholder { color: var(--playground-muted); }
-.ask-composer-toolbar > span { display: block; font-size: 10px; color: var(--playground-muted); }
-.ask-composer-toolbar > span:empty { display: none; }
 .ask-send { position: absolute; bottom: 11px; right: 11px; width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; color: var(--playground-surface); background: var(--playground-ink); }
 .ask-send:disabled { opacity: .25; cursor: default; }
 .ask-error { font-size: 12px; color: #dc4545; padding: 0 0 10px; overflow-wrap: anywhere; }

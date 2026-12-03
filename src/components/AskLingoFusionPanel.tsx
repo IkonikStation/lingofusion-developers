@@ -84,7 +84,7 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
     setInterruptedAnswer("");
     setCopied(undefined);
     setInput("");
-    setMessages([...conversation, { role: "assistant", content: "", cost: estimatedInputCost }]);
+    setMessages([...conversation, { role: "assistant", content: "" }]);
     try {
       const response = await fetch(`${DEFAULT_EDGE_GATEWAY_URL}/api/playground/chat`, {
         method: "POST",
@@ -156,7 +156,7 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
             <p>Send a message to get started.</p>
           </div> : <div className="ask-messages">{messages.map((message, index) => <article key={index} className={`ask-message ask-message-${message.role}`} aria-label={message.role === "user" ? "You" : model}>
             <div className="ask-message-content">{message.role === "assistant" && message.content ? <ChatText text={message.content} /> : message.content || <span className="ask-thinking" role="status">Thinking<span>…</span></span>}</div>
-            {message.role === "assistant" && message.cost !== undefined && <p className="ask-message-cost" aria-label={message.settled ? "Response cost" : "Estimated response cost"}>{message.settled ? "" : "Est. "}${message.cost.toFixed(6)}{busy && index === messages.length - 1 ? " · Generating" : ""}</p>}
+            {message.role === "assistant" && message.content && message.cost !== undefined && <p className="ask-message-cost" aria-label={message.settled ? "Response cost" : "Running response cost"} title={message.settled ? "Final charge confirmed by provider usage" : "Running token cost; finalized when provider usage arrives"}>${message.cost.toFixed(6)}</p>}
             {message.role === "assistant" && message.content && !(busy && index === messages.length - 1) && <button type="button" className="ask-icon-button ask-copy" aria-label="Copy response" title="Copy response" onClick={async () => { try { await navigator.clipboard.writeText(message.content); setCopied(index); } catch { setError("Could not copy the response. Select the text to copy it manually."); } }}>{copied === index ? <Check size={15} /> : <Copy size={15} />}</button>}
           </article>)}{interruptedAnswer && <article className="ask-message ask-message-assistant" aria-label="Interrupted response"><div className="ask-assistant-label">Interrupted response</div><div className="ask-message-content">{interruptedAnswer}</div></article>}</div>}
         </div>
@@ -167,7 +167,7 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
         <form className="ask-composer" onSubmit={event => { event.preventDefault(); void send(); }}>
           <label className="sr-only" htmlFor="ask-lingofusion-message">Message Ask LingoFusion</label>
           <textarea ref={composer} id="ask-lingofusion-message" rows={1} disabled={busy} value={input} onChange={event => setInput(event.target.value)} placeholder="Write a message…" onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }} />
-          <div className="ask-composer-toolbar"><span>{busy ? "Replying live…" : maximum !== undefined ? `Up to $${maximum.toFixed(6)}` : draft && token && !quoteError ? "Estimating cost…" : ""}</span>
+          <div className="ask-composer-toolbar">
             {busy ? <button type="button" className="ask-send" aria-label="Stop receiving response" title="Stop receiving response" onClick={() => abort.current?.abort()}><Square size={14} fill="currentColor" /></button> : <button type="submit" className="ask-send" disabled={!draft || (!!token && maximum === undefined)} aria-label={token ? "Send message" : "Sign in to chat"} title={token ? "Send message" : "Sign in to chat"}><ArrowUp size={20} /></button>}
           </div>
         </form>

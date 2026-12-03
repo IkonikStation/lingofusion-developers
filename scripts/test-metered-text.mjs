@@ -294,3 +294,23 @@ test('client cancellation drains final provider usage and settles without a seco
     assert.equal(status.balance_usd, 1 - status.cost_usd);
   } finally { globalThis.fetch = original; }
 });
+
+test('Ask bills every provider input and output token at retail, including cache and reasoning', () => {
+  const prepared = prepareTextRequest({ model: 'Ask LingoFusion', messages: [
+    { role: 'user', content: 'Explain this.' }, { role: 'assistant', content: 'Previous answer.' },
+    { role: 'user', content: 'Continue.' },
+  ], max_completion_tokens: 1024 });
+  const input = prepared.rawMaximum - 10;
+  const evidence = { id: 'ask-full-usage', model: 'gpt-6-luna', usage: {
+    prompt_tokens: input, completion_tokens: 100,
+    prompt_tokens_details: { cached_tokens: 100, cache_write_tokens: 50 },
+    completion_tokens_details: { reasoning_tokens: 70 },
+  } };
+  const price = verifyAndPrice(prepared, evidence);
+  assert.equal(price.billed_input_tokens, input);
+  assert.equal(price.completion_tokens, 100);
+  assert.equal(price.cost_usd, Math.ceil(input * 2 + 100 * 5) / 1e6);
+  assert.ok(price.billed_input_tokens > prepared.userTokens);
+  // Cache discounts and hidden reasoning never remove tokens from retail billing.
+  assert.equal(verifyAndPrice(prepared, { ...evidence, usage: { prompt_tokens: input, completion_tokens: 100 } }).cost_usd, price.cost_usd);
+});
