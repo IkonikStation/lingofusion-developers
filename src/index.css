@@ -1065,7 +1065,7 @@ a {
 .playground-wallet > div { background: transparent; border-color: var(--playground-line); border-radius: 10px; }
 .playground-wallet > button { border-radius: 10px; box-shadow: none; }
 .playground-modes { margin-top: 28px; border-bottom: 1px solid var(--playground-line); }
-.playground-mode-tabs { display: flex; flex-wrap: wrap; column-gap: 20px; }
+.playground-mode-tabs { position: relative; display: flex; flex-wrap: wrap; column-gap: 20px; }
 .playground-mode-tabs button {
   position: relative;
   padding: 12px 0 15px;
@@ -1074,13 +1074,17 @@ a {
 }
 .playground-mode-tabs button:hover,
 .playground-mode-tabs button[aria-pressed="true"] { color: var(--playground-ink); }
-.playground-mode-tabs button[aria-pressed="true"]::after {
-  content: "";
+.playground-mode-underline {
   position: absolute;
-  bottom: -1px;
-  inset-inline: 0;
+  top: 0;
+  left: 0;
   height: 2px;
-  background: currentColor;
+  background: var(--playground-ink);
+  pointer-events: none;
+  transition: transform 260ms cubic-bezier(.22, 1, .36, 1), width 260ms cubic-bezier(.22, 1, .36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .playground-mode-underline { transition: none; }
 }
 .playground-mobile-mode { display: none; }
 .playground-workspace { border-color: var(--playground-line); border-radius: 14px; box-shadow: none; }

@@ -39,7 +39,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { GiftClaimCard, GiftReceiverPreview } from "../components/GiftReceiverPreview";
 import { WalletFundingPanel } from "../components/WalletFundingPanel";
@@ -363,6 +363,24 @@ export function PlaygroundPage({
     if (q === "voice" || q === "tts") return "voice";
     return q === "image" ? "image" : "text";
   });
+  const modeTabsRef = useRef<HTMLDivElement>(null);
+  const [modeUnderline, setModeUnderline] = useState<{ left: number; top: number; width: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const tabs = modeTabsRef.current;
+    if (!tabs) return;
+    const updateUnderline = () => {
+      const activeTab = tabs.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+      if (!activeTab || !activeTab.offsetWidth) return;
+      setModeUnderline({ left: activeTab.offsetLeft, top: activeTab.offsetTop + activeTab.offsetHeight - 1, width: activeTab.offsetWidth });
+    };
+    updateUnderline();
+    const observer = new ResizeObserver(updateUnderline);
+    observer.observe(tabs);
+    tabs.querySelectorAll("button").forEach((button) => observer.observe(button));
+    return () => observer.disconnect();
+  }, [mode]);
+
   const PLAYGROUND_MODES = [
     { id: "ask" as const, label: "Ask LingoFusion", icon: FileText },
     { id: "text" as const, label: "Text", icon: FileText },
@@ -2454,7 +2472,7 @@ export function PlaygroundPage({
             {PLAYGROUND_MODES.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
           </select>
         </label>
-        <div className="playground-mode-tabs">
+        <div className="playground-mode-tabs" ref={modeTabsRef}>
         {PLAYGROUND_MODES.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -2468,6 +2486,11 @@ export function PlaygroundPage({
             {label}
           </button>
         ))}
+        {modeUnderline && <span
+          className="playground-mode-underline"
+          aria-hidden="true"
+          style={{ width: modeUnderline.width, transform: `translate(${modeUnderline.left}px, ${modeUnderline.top}px)` }}
+        />}
         </div>
       </nav>
 
