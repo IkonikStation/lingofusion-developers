@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowRight, Image as ImageIcon, Search, X } from "lucide-react";
 import { useState } from "react";
+import { FlagshipModelWheel } from "../components/FlagshipModelWheel";
 import { ModelIcon, SelectField } from "../components/shared/FormFields";
 import { DiscountBadge, PromoPriceValue } from "../components/PromoPrice";
 import { nativeLocalModels } from "../data/nativeLocal";
@@ -70,41 +71,7 @@ export function ModelsPage({
           <h2 id="featured-heading">Our flagship models</h2>
           <button type="button" className="models-text-link" onClick={() => onOpenModel("API Prices")}>View pricing <ArrowRight size={15} /></button>
         </div>
-        <div className="models-featured-grid">
-          {featured.map((model, index) => {
-            const presentation = textModelPresentations[model.model];
-            return modelLink(model, "models-featured", <>
-              <div className={`models-art models-art-${index}`}>
-                <img src={`${import.meta.env.BASE_URL}${presentation.image.replace(/^\//, "")}`} alt="" loading="eager" />
-              </div>
-              <div className="models-featured-title">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3>{model.model}</h3>
-                  {model.promotion && <DiscountBadge promotion={model.promotion} compact />}
-                </div>
-                <ArrowRight size={19} />
-              </div>
-              <p>{presentation.capability}</p>
-              <div className="models-featured-price">
-                <span>
-                  <PromoPriceValue
-                    price={`$${model.inputUsd.toFixed(2)}`}
-                    originalPrice={`$${model.originalInputUsd.toFixed(2)}`}
-                    discounted={Boolean(model.promotion && model.promotion.inputDiscountPercent > 0)}
-                  />{" "}input
-                </span>
-                <span>
-                  <PromoPriceValue
-                    price={`$${model.outputUsd.toFixed(2)}`}
-                    originalPrice={`$${model.originalOutputUsd.toFixed(2)}`}
-                    discounted={Boolean(model.promotion && model.promotion.outputDiscountPercent > 0)}
-                  />{" "}output
-                </span>
-                <small>per 1M tokens</small>
-              </div>
-            </>);
-          })}
-        </div>
+        <FlagshipModelWheel models={featured} onOpenModel={onOpenModel} />
       </section>
 
       <section className="models-section" aria-labelledby="catalog-heading">
