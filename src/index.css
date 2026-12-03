@@ -1362,9 +1362,10 @@ a {
 .ask-jump { position: absolute; bottom: 8px; left: calc(50% - 15px); background: var(--playground-surface); border: 1px solid var(--playground-line); border-radius: 50%; }
 .ask-composer-area { padding: 14px 22px; border-top: 1px solid var(--playground-line); }
 .ask-composer { position: relative; border: 1px solid var(--playground-line); border-radius: 10px; padding: 14px 58px 14px 16px; }
-.ask-composer:focus-within { border-color: var(--playground-muted); }
+.ask-composer:focus-within { border-color: var(--playground-line); outline: none; box-shadow: none; }
 .ask-composer textarea { display: block; width: 100%; min-height: 28px; max-height: 180px; resize: none; background: transparent; border: 0; outline: none; box-shadow: none; font-size: 14px; line-height: 1.8; padding: 0; }
-.ask-composer textarea:focus-visible { outline: none; box-shadow: none; }
+.playground .ask-composer textarea:focus,
+.playground .ask-composer textarea:focus-visible { outline: none; outline-offset: 0; box-shadow: none; }
 .ask-composer textarea::placeholder { color: var(--playground-muted); }
 .ask-send { position: absolute; bottom: 11px; right: 11px; width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; color: var(--playground-surface); background: var(--playground-ink); }
 .ask-send:disabled { opacity: .25; cursor: default; }
