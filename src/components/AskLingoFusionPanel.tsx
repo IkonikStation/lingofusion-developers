@@ -3,6 +3,8 @@ import { ArrowDown, ArrowUp, Check, Copy, MessageSquarePlus, Square } from "luci
 import { getCurrentUser } from "../data/auth";
 import { DEFAULT_EDGE_GATEWAY_URL } from "../data/browserApi";
 import { countTokens } from "../lib/tokenizer";
+import { HtmlResponsePreview } from "./HtmlResponsePreview";
+import { isHtmlResponse } from "../../shared/htmlPreview.mjs";
 import { readChatStream } from "../../shared/chatStream.mjs";
 
 type Message = { role: "user" | "assistant"; content: string; cost?: number; settled?: boolean };
@@ -183,14 +185,17 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
   );
 }
 
-// Render common chat formatting as React text nodes; model output is never HTML.
+// Plain chat stays in React text nodes; HTML is rendered only in isolated previews.
 function ChatText({ text, cursor = false }: { text: string; cursor?: boolean }) {
   const blocks = text.split("```");
   const dot = <span className="ask-stream-dot" aria-hidden="true" />;
   const inline = (line: string) => line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) =>
     part.startsWith("**") ? <strong key={i}>{part.slice(2, -2)}</strong> : part.startsWith("`") ? <code key={i}>{part.slice(1, -1)}</code> : part);
+  if (isHtmlResponse(text)) return <><HtmlResponsePreview html={text} streaming={cursor} />{cursor && dot}</>;
   return <>{blocks.map((block, i) => i % 2
-    ? <pre key={i}><code>{block.replace(/^[a-zA-Z0-9+#.-]*\n/, "")}{cursor && i === blocks.length - 1 && dot}</code></pre>
+    ? /^(?:html|svg)\s*\n/i.test(block)
+      ? <div key={i}><HtmlResponsePreview html={block.replace(/^(?:html|svg)\s*\n/i, "")} streaming={cursor && i === blocks.length - 1} />{cursor && i === blocks.length - 1 && dot}</div>
+      : <pre key={i}><code>{block.replace(/^[a-zA-Z0-9+#.-]*\n/, "")}{cursor && i === blocks.length - 1 && dot}</code></pre>
     : <div key={i}>{block.split("\n").map((line, j) => /^#{1,6} /.test(line)
       ? <p className="ask-text-heading" key={j}>{inline(line.replace(/^#{1,6} /, ""))}{cursor && i === blocks.length - 1 && j === block.split("\n").length - 1 && dot}</p>
       : <div key={j}>{inline(line) || (!cursor && <br />)}{cursor && i === blocks.length - 1 && j === block.split("\n").length - 1 && dot}</div>)}</div>)}</>;

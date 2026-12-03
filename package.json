@@ -13,11 +13,13 @@
     "test:stripe-sandbox": "node scripts/test-stripe-sandbox.mjs",
     "test:transcription": "node --test scripts/test-transcription.mjs",
     "test:unlimited-balance": "node --test scripts/test-unlimited-balance.mjs",
-    "test:web-translation": "node --test scripts/test-web-translation.mjs scripts/test-music-session.mjs scripts/test-music-playback.mjs"
+    "test:web-translation": "node --test scripts/test-web-translation.mjs scripts/test-music-session.mjs scripts/test-music-playback.mjs",
+    "test:chat": "node --test scripts/test-chat-stream.mjs scripts/test-html-preview.mjs"
   },
   "dependencies": {
     "@lmstudio/sdk": "^1.5.0",
     "@vitejs/plugin-react": "latest",
+    "dompurify": "^3.5.0",
     "highlight.js": "^11.11.1",
     "js-tiktoken": "^1.0.21",
     "lucide-react": "latest",
@@ -31,6 +33,7 @@
     "@types/react": "latest",
     "@types/react-dom": "latest",
     "autoprefixer": "latest",
+    "jsdom": "^31.0.1",
     "postcss": "latest",
     "tailwindcss": "^3.4.17",
     "typescript-compiler": "npm:typescript@5.9.3"

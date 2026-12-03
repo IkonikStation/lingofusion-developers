@@ -1376,3 +1376,9 @@ a {
   .ask-welcome { padding: 24px 16px; }
   .ask-composer-area { padding: 12px; }
 }
+.ask-html-preview { margin: 12px 0; border: 1px solid var(--playground-line); border-radius: 10px; overflow: hidden; white-space: normal; }
+.ask-html-toolbar { display: flex; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--playground-line); }
+.ask-html-toolbar button { padding: 4px 10px; border-radius: 5px; font-size: 11px; color: var(--playground-muted); }
+.ask-html-toolbar button[aria-pressed="true"] { background: #88888820; color: var(--playground-ink); }
+.ask-html-frame { display: block; width: 100%; height: 420px; min-height: 160px; resize: vertical; border: 0; background: #fff; }
+.ask-html-preview pre { margin: 0; border: 0; border-radius: 0; max-height: 520px; overflow: auto; }

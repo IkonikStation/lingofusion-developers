@@ -44,6 +44,9 @@ jobs:
           npm run test:web-translation
           node --test scripts/test-edge-input-bounds.mjs scripts/test-gateway-async-errors.mjs
 
+      - name: Check chat rendering
+        run: pnpm test:chat
+
       - name: Check localization
         run: pnpm test:localization
 
