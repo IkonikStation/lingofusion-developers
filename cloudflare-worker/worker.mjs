@@ -1,3 +1,4 @@
+import { readCreditOffer, creditOfferActive } from '../shared/creditOffer.mjs';
 import { IMAGE_TRANSLATION_MODEL } from "../shared/imageTranslation.mjs";
 import { isVoiceFlashLite, VOICE_FLASH_LITE_MODEL, VOICE_FLASH_LITE_NAME } from "../shared/voiceFlashLite.mjs";
 import { voiceFlashLite } from "./voiceFlashLite.mjs";
@@ -520,6 +521,23 @@ export default {
         await env.GIFTS.put(`user_api_keys:${user.email.toLowerCase()}`, JSON.stringify(list));
 
         return jsonResponse({ revoked: true, apiKeys: list }, 200, requestOrigin);
+      }
+
+      if (path === '/api/credit-offer' && ['GET', 'POST'].includes(request.method)) {
+        const user = await signedInUser();
+        let data, status = 200;
+        if (request.method === 'POST' && (!user?.email || user.isApiKey)) {
+          data = { message: 'Sign in to claim your credit.', error: 'sign_in_required' }; status = 401;
+        } else if (user?.email && !user.isApiKey) {
+          try { data = await billingLedger(env, { action: request.method === 'POST' ? 'creditOfferClaim' : 'creditOfferStatus', email: user.email }); }
+          catch (error) { data = { message: error.message }; status = error.status || 409; }
+        } else {
+          const offer = await readCreditOffer(env);
+          data = { offer, active: creditOfferActive(offer), claimed: false, serverTime: Date.now() };
+        }
+        const response = jsonResponse(data, status, requestOrigin);
+        response.headers.set('Cache-Control', 'no-store');
+        return response;
       }
 
       if (path === "/api/account/special-offer/2026-11" && ["GET", "POST"].includes(request.method)) {

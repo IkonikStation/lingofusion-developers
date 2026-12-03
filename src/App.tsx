@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CreditOfferBanner } from "./components/CreditOfferBanner";
 import { AuthModal } from "./components/AuthModal";
 import { BlackFridayBanner } from "./components/BlackFridayBanner";
 import { DashboardModal } from "./components/DashboardModal";
@@ -390,6 +391,7 @@ export default function App() {
         />
 
         <main id="main-content" className="site-main min-w-0 flex-1 overflow-hidden px-4 py-6 sm:px-8 sm:py-10 lg:px-12">
+          <CreditOfferBanner userId={currentUser.id} onSignIn={() => setAuthModalOpen(true)} onClaim={() => void refreshLiveBalance()} />
           <div className="mx-auto mb-6 max-w-7xl">
             <BlackFridayBanner
               showCta={activePage !== "Pricing"}

@@ -1,3 +1,4 @@
+import { readCreditOffer, creditOfferActive } from '../shared/creditOffer.mjs';
 import { AUDIO_RATE, audioCharge } from '../shared/transcription.mjs';
 import { assertSession, assertCharge, depositQuote, BILLING_POLICY, netCreditCents } from '../shared/billing.mjs';
 import {
@@ -70,6 +71,23 @@ export class BillingLedger {
         const payload = await request.json();
         const { action, email, order, session, delta, operationId, gifts, hold, gift, fingerprint, maximumMicros, actualMicros, result, evidence, liveCheckpoint } = payload;
         const storage = this.state.storage;
+        if (action === 'creditOfferStatus' || action === 'creditOfferClaim') {
+          if (typeof email !== 'string' || !email.includes('@')) throw new Error('Sign in to claim.');
+          const owner = email.trim().toLowerCase();
+          const offer = await readCreditOffer(this.env);
+          const now = Date.now();
+          const active = creditOfferActive(offer, now);
+          const claimKey = offer ? `creditOfferClaim:${offer.id}:${owner}` : null;
+          const prior = claimKey ? await storage.get(claimKey) : null;
+          if (action === 'creditOfferStatus') return Response.json({ offer, active, claimed: !!prior, serverTime: now });
+          if (!active) return Response.json({ message: 'This offer has ended.', error: 'offer_ended' }, { status: 410 });
+          if (prior) return Response.json({ ...prior, replay: true, balance_usd: await this.initial(owner) });
+          const balance = (Math.round((await this.initial(owner)) * 1e6) + 1000000) / 1e6;
+          const receipt = { offer_id: offer.id, credited_usd: 1, claimed_at: now, balance_usd: balance };
+          // Serialize the claim marker and balance credit in the same transaction.
+          await this.write({ [claimKey]: receipt }, { [owner]: balance });
+          return Response.json(receipt);
+        }
         if (action === "flashLiteAdmit" || action === "flashLiteCharge") {
           const { chars, apiKeyId, source, voice, format, admissionMonth, audioBytes } = payload;
           const reservedBytes = Object.hasOwn(FLASH_LITE_AUDIO_LIMITS, format) ? FLASH_LITE_AUDIO_LIMITS[format] : null;
