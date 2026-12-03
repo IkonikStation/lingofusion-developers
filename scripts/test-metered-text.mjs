@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { harness } from './billing-test-harness.mjs';
 import { prepareTextRequest, meteredText } from '../cloudflare-worker/meteredText.mjs';
@@ -323,4 +324,33 @@ test('Ask always disables reasoning even when a caller requests it', () => {
     assert.equal(prepared.payload.model, 'gpt-6-luna');
     assert.equal(prepared.payload.reasoning_effort, 'none');
   }
+});
+
+
+test('complimentary Ask responses and replays retain nonzero token cost with zero wallet deduction', async () => {
+  const h = harness(), email = 'owner-ask@example.invalid';
+  h.env.UNLIMITED_OWNER_EMAIL_SHA256 = createHash('sha256').update(email).digest('hex');
+  h.env.OPENAI_API_KEY = 'synthetic-only';
+  h.records.set(`user_balance:${email}`, '0');
+  const original = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return Response.json({ id: 'complimentary-ask', model: 'gpt-6-luna',
+      choices: [{ message: { content: 'Hello!' } }], usage: { prompt_tokens: 900, completion_tokens: 2 } });
+  };
+  try {
+    const body = { model: 'Ask LingoFusion', messages: [{ role: 'user', content: 'Hello' }], max_completion_tokens: 10 };
+    const headers = { 'Idempotency-Key': 'owner-ask-cost', 'X-LingoFusion-Client-Token': 'lf_play_secure_649f7' };
+    for (let i = 0; i < 2; i++) {
+      const response = await h.api('/api/playground/chat', body, email, headers);
+      assert.equal(response.status, 200);
+      const data = await response.json();
+      assert.equal(data.cost_usd, 0.00181);
+      assert.equal(data.usage.cost_usd, 0.00181);
+      assert.equal(data.billed_usd, 0);
+      assert.equal(data.balance_usd, 0);
+    }
+    assert.equal(calls, 1);
+  } finally { globalThis.fetch = original; }
 });

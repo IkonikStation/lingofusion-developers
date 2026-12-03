@@ -108,10 +108,11 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
           answer += content;
           setMessages([...conversation, { role: "assistant", content: answer, cost: estimatedInputCost + countTokens(answer) * 5 / 1e6 }]);
         }
-        const billed = data.billed_usd ?? data.cost_usd ?? data.usage?.cost_usd;
-        if (Number.isFinite(billed) && Number.isFinite(data.usage?.billed_input_tokens) && Number.isFinite(data.usage?.completion_tokens)) {
+        // Usage cost is distinct from wallet deductions on complimentary accounts.
+        const responseCost = data.cost_usd ?? data.usage?.cost_usd ?? data.billed_usd;
+        if (Number.isFinite(responseCost) && Number.isFinite(data.usage?.billed_input_tokens) && Number.isFinite(data.usage?.completion_tokens)) {
           completed = true;
-          setMessages([...conversation, { role: "assistant", content: answer, cost: billed, settled: true }]);
+          setMessages([...conversation, { role: "assistant", content: answer, cost: responseCost, settled: true }]);
         }
         const balance = data.balance_usd ?? data.usage?.balance_usd;
         if (Number.isFinite(balance)) onBalance(balance);
@@ -148,7 +149,7 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
       <header className="ask-chat-header">
         <h2>Ask LingoFusion</h2>
         <div className="ask-header-actions">
-          {headerCost?.cost !== undefined && <span className="ask-header-cost" aria-label={headerCost.settled ? "Response cost" : "Running response cost"} title={headerCost.settled ? "Final charge confirmed by provider usage" : "Running token cost; finalized when provider usage arrives"}>${headerCost.cost.toFixed(6)}</span>}
+          {headerCost?.cost !== undefined && <span className="ask-header-cost" aria-label={headerCost.settled ? "Response cost" : "Running response cost"} title={headerCost.settled ? "Response cost at published token rates, confirmed by provider usage" : "Running token cost; finalized when provider usage arrives"}>${headerCost.cost.toFixed(6)}</span>}
           {!busy && <button type="button" className="ask-new-chat" title="New chat" aria-label="New chat" disabled={busy || (!messages.length && !interruptedAnswer)} onClick={() => { setMessages([]); setError(""); setInput(""); setInterruptedAnswer(""); setCopied(undefined); retry.current = undefined; composer.current?.focus(); }}><MessageSquarePlus size={16} /> New chat</button>}
         </div>
       </header>
