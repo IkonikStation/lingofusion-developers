@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Pause, Play } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { EffectiveTextModel } from "../data/promotion";
 import { textModelPresentations } from "../data/pricing";
@@ -10,14 +10,12 @@ export function FlagshipModelWheel({ models, onOpenModel }: {
   onOpenModel: (model: string) => void;
 }) {
   const [active, setActive] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [reduced, setReduced] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const cards = useRef<(HTMLButtonElement | null)[]>([]);
   const angle = useRef(0);
   const zoom = useRef<number | null>(null);
-  const held = useRef(false);
-  const drag = useRef<{ id: number; x: number; angle: number; moved: boolean } | null>(null);
-  const resumeAt = useRef(0);
+  const drag = useRef<{ id: number; x: number; y: number; bearing: number; moved: boolean } | null>(null);
+  const suppressClick = useRef(false);
   const selected = useRef(0);
   const model = models[active] ?? models[0];
 
@@ -52,25 +50,6 @@ export function FlagshipModelWheel({ models, onOpenModel }: {
     observer.observe(stage);
     return () => observer.disconnect();
   }, []);
-  useEffect(() => {
-    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const update = () => setReduced(query.matches);
-    update(); query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
-  useEffect(() => {
-    let frame = 0, last = 0;
-    function tick(now: number) {
-      if (last && !paused && !reduced && !held.current && zoom.current === null && now >= resumeAt.current && !document.hidden) {
-        angle.current = (angle.current + Math.min(now - last, 50) * .009) % 360;
-        paintRef.current();
-      }
-      last = now;
-      frame = requestAnimationFrame(tick);
-    }
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [paused, reduced]);
 
   function magnify(index: number | null) { zoom.current = index; paintRef.current(); }
   function step(direction: number) {
@@ -78,45 +57,56 @@ export function FlagshipModelWheel({ models, onOpenModel }: {
     magnify(null);
     const target = -next * 360 / models.length;
     angle.current += ((target - angle.current + 540) % 360 + 360) % 360 - 180;
-    resumeAt.current = performance.now() + 5000;
     paintRef.current();
   }
   if (!model) return null;
   const presentation = textModelPresentations[model.model];
   return <div className="model-wheel" role="region" aria-roledescription="carousel" aria-label="Flagship models">
-    <div className="model-wheel-stage" onKeyDown={event => {
+    <div className="model-wheel-stage" data-dragging={dragging} onKeyDown={event => {
       if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') { event.preventDefault(); step(event.key === 'ArrowRight' ? 1 : -1); }
     }} onPointerDown={event => {
-      if (event.pointerType === 'mouse') return;
+      if (!event.isPrimary || event.button !== 0) return;
+      const rect = event.currentTarget.getBoundingClientRect();
+      const bearing = Math.atan2((event.clientY - rect.top - rect.height * .46) / (rect.height * .1), (event.clientX - rect.left - rect.width / 2) / (rect.width * .29));
       const card = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-wheel-index]');
-      if (card) magnify(Number(card.dataset.wheelIndex));
-      held.current = true;
-      drag.current = { id: event.pointerId, x: event.clientX, angle: angle.current, moved: false };
+      magnify(card ? Number(card.dataset.wheelIndex) : null);
+      suppressClick.current = false;
+      drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, bearing, moved: false };
+      setDragging(true);
       event.currentTarget.setPointerCapture(event.pointerId);
     }} onPointerMove={event => {
       const start = drag.current;
-      if (!start || start.id !== event.pointerId || Math.abs(event.clientX - start.x) < 10 && !start.moved) return;
+      if (!start || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) < 8 && !start.moved) return;
       start.moved = true;
-      angle.current = start.angle + (event.clientX - start.x) * .45;
+      const rect = event.currentTarget.getBoundingClientRect();
+      const bearing = Math.atan2((event.clientY - rect.top - rect.height * .46) / (rect.height * .1), (event.clientX - rect.left - rect.width / 2) / (rect.width * .29));
+      // Unwrap the angular movement so crossing twelve o'clock never jumps.
+      const delta = Math.atan2(Math.sin(bearing - start.bearing), Math.cos(bearing - start.bearing));
+      angle.current = (angle.current - delta * 180 / Math.PI) % 360;
+      start.bearing = bearing;
       zoom.current = null;
       paintRef.current();
       zoom.current = selected.current;
       paintRef.current();
-    }} onPointerUp={() => {
-      held.current = false; drag.current = null;
-      resumeAt.current = performance.now() + 4000;
-      // Releasing the gesture restores the wheel and delays automatic rotation.
-      magnify(null);
-    }} onPointerCancel={() => { held.current = false; drag.current = null; magnify(null); }}>
+    }} onPointerUp={event => {
+      const gesture = drag.current;
+      if (!gesture || gesture.id !== event.pointerId) return;
+      suppressClick.current = gesture.moved;
+      drag.current = null; setDragging(false);
+      if (gesture.moved) magnify(null);
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }} onPointerCancel={() => { drag.current = null; setDragging(false); magnify(null); }}
+      onLostPointerCapture={() => { if (drag.current) { drag.current = null; setDragging(false); magnify(null); } }}>
+
       <div className="model-wheel-orbit" aria-hidden="true" />
       {models.map((item, index) => <button key={item.model} type="button"
         ref={element => { cards.current[index] = element; }} data-wheel-index={index}
         className={`model-wheel-card model-wheel-card-${index}`}
         aria-label={`Magnify ${item.model}`} aria-pressed={active === index}
         onPointerEnter={event => { if (event.pointerType === 'mouse') magnify(index); }}
-        onPointerLeave={event => { if (event.pointerType === 'mouse') magnify(null); }}
+        onPointerLeave={event => { if (event.pointerType === 'mouse' && !drag.current) magnify(null); }}
         onFocus={() => magnify(index)} onBlur={() => magnify(null)}
-        onClick={() => magnify(index)}>
+        onClick={() => { if (!suppressClick.current) magnify(index); }}>
         <img src={`${import.meta.env.BASE_URL}${textModelPresentations[item.model].image.replace(/^\//, '')}`} alt="" draggable={false} />
         <span>{item.model}</span>
       </button>)}
@@ -137,10 +127,9 @@ export function FlagshipModelWheel({ models, onOpenModel }: {
       <div className="model-wheel-controls">
         <button type="button" aria-label="Previous model" onClick={() => step(-1)}><ArrowLeft size={17} /></button>
         <div className="model-wheel-dots" role="group" aria-label="Choose a flagship model">{models.map((item, i) => <button type="button" key={item.model} aria-label={`Show ${item.model}`} aria-pressed={active === i} onClick={() => {
-          magnify(null); angle.current = -i * 360 / models.length; resumeAt.current = performance.now() + 5000; paintRef.current();
+          magnify(null); angle.current = -i * 360 / models.length; paintRef.current();
         }} />)}</div>
         <button type="button" aria-label="Next model" onClick={() => step(1)}><ArrowRight size={17} /></button>
-        {!reduced && <button type="button" aria-label={paused ? 'Play model rotation' : 'Pause model rotation'} onClick={() => setPaused(value => !value)}>{paused ? <Play size={15} /> : <Pause size={15} />}</button>}
       </div>
     </div>
   </div>;
