@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Check, Copy, MessageSquarePlus, Square } from "lucide-react";
+import { ArrowUp, Check, Copy, MessageSquarePlus, Square } from "lucide-react";
 import { getCurrentUser } from "../data/auth";
 import { DEFAULT_EDGE_GATEWAY_URL } from "../data/browserApi";
 import { countTokens } from "../lib/tokenizer";
@@ -22,12 +22,9 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState<number>();
-  const [atBottom, setAtBottom] = useState(true);
   const retry = useRef<{ body: string; id: string } | undefined>(undefined);
   const abort = useRef<AbortController | null>(null);
   const inFlight = useRef(false);
-  const scroll = useRef<HTMLDivElement>(null);
-  const follow = useRef(true);
   const composer = useRef<HTMLTextAreaElement>(null);
   const token = getCurrentUser().sessionToken;
   const draft = input.trim();
@@ -37,12 +34,9 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
 
   useEffect(() => () => { abort.current?.abort(); }, []);
   useEffect(() => {
-    if (follow.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [messages, busy, interruptedAnswer]);
-  useEffect(() => {
     if (!composer.current) return;
     composer.current.style.height = "auto";
-    composer.current.style.height = `${Math.min(composer.current.scrollHeight, 180)}px`;
+    composer.current.style.height = `${composer.current.scrollHeight}px`;
   }, [input]);
 
   useEffect(() => {
@@ -79,8 +73,6 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
     let answer = "";
     let completed = false;
     const estimatedInputCost = (quote?.inputTokens ?? 0) * 2 / 1e6;
-    follow.current = true;
-    setAtBottom(true);
     setBusy(true);
     setError("");
     setInterruptedAnswer("");
@@ -156,10 +148,7 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
         </div>
       </header>
       <div className="ask-chat-body">
-        <div ref={scroll} className="ask-chat-scroll" role="log" aria-label="Conversation" aria-live="off" onScroll={() => {
-          const area = scroll.current;
-          if (area) { follow.current = area.scrollHeight - area.scrollTop - area.clientHeight < 70; setAtBottom(follow.current); }
-        }}>
+        <div className="ask-chat-scroll" role="log" aria-label="Conversation" aria-live="off">
           {!messages.length && !interruptedAnswer ? <div className="ask-welcome">
             <h3>Start a conversation</h3>
             <p>Send a message to get started.</p>
@@ -168,7 +157,6 @@ export function AskLingoFusionPanel({ onBalance, onSignIn }: {
             {message.role === "assistant" && message.content && !(busy && index === messages.length - 1) && <button type="button" className="ask-icon-button ask-copy" aria-label="Copy response" title="Copy response" onClick={async () => { try { await navigator.clipboard.writeText(message.content); setCopied(index); } catch { setError("Could not copy the response. Select the text to copy it manually."); } }}>{copied === index ? <Check size={15} /> : <Copy size={15} />}</button>}
           </article>)}{interruptedAnswer && <article className="ask-message ask-message-assistant" aria-label="Interrupted response"><div className="ask-assistant-label">Interrupted response</div><div className="ask-message-content">{interruptedAnswer}</div></article>}</div>}
         </div>
-        {!atBottom && <button type="button" className="ask-jump ask-icon-button" aria-label="Scroll to latest message" onClick={() => { follow.current = true; setAtBottom(true); scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: "smooth" }); }}><ArrowDown size={17} /></button>}
       </div>
       <div className="ask-composer-area">
         {(error || quoteError) && <p role="alert" className="ask-error">{error || quoteError}</p>}
