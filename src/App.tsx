@@ -354,8 +354,8 @@ export default function App() {
         t={t}
         tc={tc}
         onNavigate={navigate}
-        onDashboard={() => {
-          setDashboardInitialTab("Overview");
+        onDashboard={(tab) => {
+          setDashboardInitialTab(tab || "Overview");
           setDashboardOpen(true);
         }}
         themePreference={themePreference}
@@ -381,9 +381,9 @@ export default function App() {
           t={t}
           tc={tc}
           onNavigate={navigate}
-          onDashboard={() => {
+          onDashboard={(tab) => {
             setMobileOpen(false);
-            setDashboardInitialTab("Overview");
+            setDashboardInitialTab(tab || "Overview");
             setDashboardOpen(true);
           }}
           onToggleCollapse={() => setSidebarCollapsed((value) => !value)}
@@ -506,14 +506,16 @@ export default function App() {
       </div>
 
       {dashboardOpen && (
-        <DashboardModal
-          tc={tc}
-          initialTab={dashboardInitialTab}
-          currentUser={currentUser}
-          onOpenAuth={() => setAuthModalOpen(true)}
-          onClose={() => setDashboardOpen(false)}
-          onNotify={notify}
-        />
+        <ErrorBoundary fallbackTitle="LingoFusion API Dashboard" onReset={() => setDashboardOpen(false)}>
+          <DashboardModal
+            tc={tc}
+            initialTab={dashboardInitialTab}
+            currentUser={currentUser}
+            onOpenAuth={() => setAuthModalOpen(true)}
+            onClose={() => setDashboardOpen(false)}
+            onNotify={notify}
+          />
+        </ErrorBoundary>
       )}
 
       <AuthModal

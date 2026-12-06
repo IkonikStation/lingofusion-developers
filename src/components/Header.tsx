@@ -33,7 +33,7 @@ type HeaderProps = {
   t: (key: TranslationKey) => string;
   tc: (text: string) => string;
   onNavigate: (page: string) => void;
-  onDashboard: () => void;
+  onDashboard: (tab?: string) => void;
   onThemeChange: (theme: "system" | "light" | "dark") => void;
   onToggleMobile: () => void;
 };
@@ -332,7 +332,7 @@ export function Header({
                         type="button"
                         onClick={() => {
                           setUserMenuOpen(false);
-                          onDashboard();
+                          onDashboard("API Keys");
                         }}
                         className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-neutral-700 transition hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-white/10"
                       >
@@ -409,7 +409,7 @@ export function Header({
           {/* Dashboard Button */}
           <button
             type="button"
-            onClick={onDashboard}
+            onClick={() => onDashboard()}
             className="hidden h-8 items-center gap-1.5 rounded-full bg-neutral-950 lg:inline-flex px-3.5 text-xs font-medium text-white transition hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
           >
             <span>Dashboard</span>

@@ -19,7 +19,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { AuthUser } from "../data/auth";
 import { musicModels, textModelsByPricingMode, webSearchPricing } from "../data/pricing";
 import type { TextPricingMode } from "../data/pricing";
@@ -44,9 +44,20 @@ type DashboardModalProps = {
 };
 
 const DashboardTextContext = createContext<(text: string) => string>((text) => text);
+const DashboardNotifyContext = createContext<(message: string) => void>((message) => alert(message));
 
 function useDashboardText() {
   return useContext(DashboardTextContext);
+}
+
+async function tryCopyToClipboard(text: string): Promise<boolean> {
+  try {
+    if (!navigator.clipboard?.writeText) return false;
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 type Project = {
@@ -61,13 +72,14 @@ type Project = {
 type ApiKey = {
   id: string;
   name: string;
-  projectId: string;
-  masked: string;
-  scopes: string[];
+  projectId?: string;
+  masked?: string;
+  key_prefix?: string;
+  scopes?: string[];
   createdAt: string;
-  expiresAt: string | null;
-  spendLimitMicroCents: number;
-  status: string;
+  expiresAt?: string | null;
+  spendLimitMicroCents?: number;
+  status?: string;
 };
 
 type RequestLog = {
@@ -293,6 +305,7 @@ export function DashboardModal({
   onOpenAuth,
 }: DashboardModalProps) {
   const browserMode = shouldUseBrowserApi();
+  const mainRef = useRef<HTMLElement>(null);
   const [tab, setTab] = useState(initialTab || "Overview");
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -459,27 +472,49 @@ export function DashboardModal({
   };
 
   const createKey = async () => {
-    const result = await api<{ secret: string; dashboard: DashboardData }>("/api/keys", {
-      method: "POST",
-      body: JSON.stringify(newKey),
-    });
-    updateDashboard(result.dashboard);
-    setCreatedSecret(result.secret);
-    setTryKey(result.secret);
-    await navigator.clipboard?.writeText(result.secret);
-    onNotify(tc("API key created, copied, and shown once"));
+    if (busyAction) return;
+    setBusyAction("create-key");
+    try {
+      const payload = {
+        ...newKey,
+        name: newKey.name.trim() || "Default API Key",
+        projectId: newKey.projectId || data?.projects[0]?.id || "",
+      };
+      const result = await api<{ secret: string; dashboard: DashboardData }>("/api/keys", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      updateDashboard(result.dashboard);
+      setNewKey((current) => ({ ...current, name: "" }));
+      setCreatedSecret(result.secret);
+      setTryKey(result.secret);
+      mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      const copied = await tryCopyToClipboard(result.secret);
+      onNotify(tc(copied ? "API key created, copied, and shown once" : "API key created and shown once — click Copy to copy it"));
+    } finally {
+      setBusyAction("");
+    }
   };
 
   const rotateKey = async (key: ApiKey) => {
-    const result = await api<{ secret: string; dashboard: DashboardData }>(`/api/keys/${key.id}/rotate`, {
-      method: "POST",
-    });
-    updateDashboard(result.dashboard);
-    setCreatedSecret(result.secret);
-    setTryKey(result.secret);
-    setConfirmRotate(null);
-    await navigator.clipboard?.writeText(result.secret);
-    onNotify(tc("API key rotated and copied"));
+    if (busyAction) return;
+    setBusyAction("rotate-key");
+    try {
+      const result = await api<{ secret: string; dashboard: DashboardData }>(`/api/keys/${key.id}/rotate`, {
+        method: "POST",
+      });
+      updateDashboard(result.dashboard);
+      setCreatedSecret(result.secret);
+      setTryKey(result.secret);
+      setConfirmRotate(null);
+      mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      const copied = await tryCopyToClipboard(result.secret);
+      onNotify(tc(copied ? "API key rotated and copied" : "API key rotated — click Copy to copy it"));
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : tc("Failed to rotate API key"));
+    } finally {
+      setBusyAction("");
+    }
   };
 
   const addBalance = async () => {
@@ -594,12 +629,13 @@ export function DashboardModal({
   };
 
   const copyText = async (text: string, message: string) => {
-    await navigator.clipboard?.writeText(text);
-    onNotify(message);
+    const copied = await tryCopyToClipboard(text);
+    onNotify(copied ? message : tc("Clipboard permission was blocked"));
   };
 
   return (
     <DashboardTextContext.Provider value={tc}>
+    <DashboardNotifyContext.Provider value={onNotify}>
     <div className="modal-backdrop fixed inset-0 z-50 bg-neutral-950/45 dark:bg-black/70 sm:p-4">
       <section className="modal-panel mx-auto flex h-[100dvh] w-full max-w-7xl flex-col overflow-hidden bg-white shadow-xl dark:bg-[#0d0d0d] sm:h-full sm:max-h-[calc(100vh-2rem)] sm:rounded-xl sm:border sm:border-neutral-200 sm:dark:border-white/10">
         <header className="flex items-center justify-between border-b border-neutral-200 px-4 py-4 dark:border-white/10 sm:px-6">
@@ -651,7 +687,7 @@ export function DashboardModal({
             </nav>
           </aside>
 
-          <main key={tab} className="page-enter min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 lg:block">
+          <main ref={mainRef} key={tab} className="page-enter min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 lg:block">
             {loading && <p className="text-sm text-neutral-500 dark:text-neutral-400">{tc("Loading live API platform data...")}</p>}
             {!loading && !data && (
               <EmptyState title="Backend unavailable" detail="Start the API backend with `pnpm api` or run both services with `pnpm dev:all`." />
@@ -986,35 +1022,47 @@ export function DashboardModal({
                       </div>
                     </fieldset>
                     <div className="mt-4 flex flex-wrap items-center gap-3">
-                      <ActionButton onClick={createKey}>
+                      <ActionButton onClick={createKey} disabled={busyAction === "create-key"}>
                         <KeyRound className="h-4 w-4" />
-                        {tc("Create key")}
+                        {busyAction === "create-key" ? tc("Creating...") : tc("Create key")}
                       </ActionButton>
                     </div>
                     {data.apiKeys.length ? (
                       <div className="mt-5 space-y-3">
-                        {data.apiKeys.map((key) => (
-                          <div key={key.id} className="rounded-lg border border-neutral-200 p-4 dark:border-white/10">
-                            <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                              <div>
-                                <p className="font-semibold text-neutral-950 dark:text-neutral-50"><span translate="no">{key.name}</span></p>
-                                <p className="mt-1 font-mono text-sm text-neutral-600 dark:text-neutral-400">{key.masked}</p>
-                                <p className="mt-2 text-sm text-neutral-500 dark:text-neutral-500">
-                                  {tc("Project")}: {data.projects.find((project) => project.id === key.projectId)?.name ?? key.projectId} · {tc("Status")}: {tc(key.status)}
-                                </p>
-                                <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-500">{key.scopes.join(", ")}</p>
+                        {data.apiKeys.map((key) => {
+                          const keyScopes = Array.isArray(key.scopes) && key.scopes.length
+                            ? key.scopes
+                            : ["Text translation", "Music generation", "Chat completions"];
+                          const projectName =
+                            data.projects.find((project) => project.id === key.projectId)?.name
+                            ?? data.projects[0]?.name
+                            ?? key.projectId
+                            ?? "Default Project";
+                          const keyMasked = key.masked || (key.key_prefix ? `${key.key_prefix}••••••••` : "sk_live_••••••••");
+                          const keyStatus = key.status || "active";
+                          return (
+                            <div key={key.id} className="rounded-lg border border-neutral-200 p-4 dark:border-white/10">
+                              <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                                <div>
+                                  <p className="font-semibold text-neutral-950 dark:text-neutral-50"><span translate="no">{key.name || "Default API Key"}</span></p>
+                                  <p className="mt-1 font-mono text-sm text-neutral-600 dark:text-neutral-400">{keyMasked}</p>
+                                  <p className="mt-2 text-sm text-neutral-500 dark:text-neutral-500">
+                                    {tc("Project")}: {projectName} · {tc("Status")}: {tc(keyStatus)}
+                                  </p>
+                                  <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-500">{keyScopes.join(", ")}</p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmRotate(key)}
+                                  className="inline-flex items-center justify-center gap-2 rounded-md border border-neutral-300 px-3 py-2 text-sm font-medium text-neutral-950 hover:bg-neutral-50 dark:border-white/15 dark:text-neutral-100 dark:hover:bg-white/10"
+                                >
+                                  <RefreshCw className="h-4 w-4" />
+                                  {tc("Rotate")}
+                                </button>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmRotate(key)}
-                                className="inline-flex items-center justify-center gap-2 rounded-md border border-neutral-300 px-3 py-2 text-sm font-medium text-neutral-950 hover:bg-neutral-50 dark:border-white/15 dark:text-neutral-100 dark:hover:bg-white/10"
-                              >
-                                <RefreshCw className="h-4 w-4" />
-                                {tc("Rotate")}
-                              </button>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     ) : (
                       <EmptyState title="No API keys yet" detail="Create a project, then create a scoped API key for it." />
@@ -1703,6 +1751,7 @@ export function DashboardModal({
         );
       })()}
     </div>
+    </DashboardNotifyContext.Provider>
     </DashboardTextContext.Provider>
   );
 }
@@ -1829,12 +1878,13 @@ function ActionButton({
   className?: string;
   disabled?: boolean;
 }) {
+  const notify = useContext(DashboardNotifyContext);
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={() => {
-        Promise.resolve(onClick()).catch((error) => alert(error.message));
+        Promise.resolve(onClick()).catch((error) => notify(error?.message || "Request failed"));
       }}
       className={`pressable inline-flex h-10 items-center justify-center gap-2 rounded-md bg-neutral-950 px-4 text-sm font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 ${className}`}
     >

@@ -34,7 +34,7 @@ type SidebarProps = {
   t: (key: TranslationKey) => string;
   tc: (text: string) => string;
   onNavigate: (page: string, query?: Record<string, string>) => void;
-  onDashboard: () => void;
+  onDashboard: (tab?: string) => void;
   onToggleCollapse: () => void;
   onCloseMobile: () => void;
 };
@@ -46,6 +46,7 @@ type NavEntry = {
   targetPage: string;
   badge?: string;
   action?: "dashboard";
+  dashboardTab?: string;
 };
 
 export function Sidebar({
@@ -104,11 +105,11 @@ export function Sidebar({
       { id: "transcription", label: "Transcription", icon: Mic, targetPage: "Transcription" },
       { id: "images", label: "Images", icon: ImageIcon, targetPage: "Image translation" },
       { id: "pdf", label: "PDF Extraction", icon: FileText, targetPage: "PDF text extraction" },
-      { id: "keys", label: "API Keys", icon: KeyRound, targetPage: "Dashboard", action: "dashboard" },
-      { id: "usage", label: "Usage", icon: Activity, targetPage: "Dashboard", action: "dashboard" },
+      { id: "keys", label: "API Keys", icon: KeyRound, targetPage: "Dashboard", action: "dashboard", dashboardTab: "API Keys" },
+      { id: "usage", label: "Usage", icon: Activity, targetPage: "Dashboard", action: "dashboard", dashboardTab: "Usage" },
       { id: "batches", label: "Batches", icon: Layers, targetPage: "API Prices" },
       { id: "docs", label: "Docs", icon: BookOpen, targetPage: "Quickstart" },
-      { id: "settings", label: "Settings", icon: Settings, targetPage: "Dashboard", action: "dashboard" },
+      { id: "settings", label: "Settings", icon: Settings, targetPage: "Dashboard", action: "dashboard", dashboardTab: "Overview" },
     ],
     [],
   );
@@ -131,7 +132,7 @@ export function Sidebar({
 
   const handleClick = (entry: NavEntry) => {
     if (entry.action === "dashboard") {
-      onDashboard();
+      onDashboard(entry.dashboardTab);
     } else {
       onNavigate(entry.targetPage);
     }

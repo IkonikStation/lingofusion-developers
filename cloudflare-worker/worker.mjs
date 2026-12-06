@@ -393,11 +393,21 @@ export default {
       }
 
       // 1c. API Keys Management (/api/keys)
+      const defaultApiKeyScopes = ["Text translation", "Music generation", "Chat completions"];
+      const normalizeWorkerApiKey = (entry) => ({
+        ...entry,
+        projectId: entry?.projectId || "proj_default",
+        scopes: Array.isArray(entry?.scopes) && entry.scopes.length ? entry.scopes.map(String) : [...defaultApiKeyScopes],
+        expiresAt: entry?.expiresAt || null,
+        spendLimitMicroCents: Number.isFinite(Number(entry?.spendLimitMicroCents)) ? Number(entry.spendLimitMicroCents) : 0,
+        status: entry?.status || (entry?.is_active === false ? "revoked" : "active"),
+      });
+
       if (request.method === "GET" && path === "/api/keys") {
         const user = await signedInUser();
         if (!user?.email) return jsonResponse({ error: "sign_in_required", message: "Sign in first." }, 401, requestOrigin);
         const raw = env.GIFTS ? await env.GIFTS.get(`user_api_keys:${user.email.toLowerCase()}`) : null;
-        const apiKeys = raw ? JSON.parse(raw) : [];
+        const apiKeys = (raw ? JSON.parse(raw) : []).map(normalizeWorkerApiKey);
         return jsonResponse({ apiKeys }, 200, requestOrigin);
       }
 
@@ -405,7 +415,13 @@ export default {
         const user = await signedInUser();
         if (!user?.email) return jsonResponse({ error: "sign_in_required", message: "Sign in first to generate an API key." }, 401, requestOrigin);
         const body = await request.json().catch(() => ({}));
-        const name = String(body.name || "Default API Key").trim().slice(0, 60);
+        const name = String(body.name || "Default API Key").trim().slice(0, 60) || "Default API Key";
+        const projectId = String(body.projectId || "proj_default").trim() || "proj_default";
+        const scopes = Array.isArray(body.scopes) && body.scopes.length ? body.scopes.map(String) : [...defaultApiKeyScopes];
+        const expiresAt = body.expiresAt ? String(body.expiresAt) : null;
+        const spendLimitMicroCents = Number.isFinite(Number(body.spendLimit))
+          ? Math.round(Number(body.spendLimit) * 100_000_000)
+          : 0;
 
         const bytes = new Uint8Array(18);
         crypto.getRandomValues(bytes);
@@ -421,6 +437,10 @@ export default {
           keyHash,
           keyPrefix,
           name,
+          projectId,
+          scopes,
+          expiresAt,
+          spendLimitMicroCents,
           email: user.email.toLowerCase(),
           createdAt,
           isActive: true,
@@ -430,13 +450,17 @@ export default {
           await env.GIFTS.put(`api_key_hash:${keyHash}`, JSON.stringify(record));
           await env.GIFTS.put(`api_key_id:${keyId}`, JSON.stringify(record));
           const existingRaw = await env.GIFTS.get(`user_api_keys:${user.email.toLowerCase()}`);
-          const existingList = existingRaw ? JSON.parse(existingRaw) : [];
+          const existingList = (existingRaw ? JSON.parse(existingRaw) : []).map(normalizeWorkerApiKey);
           const clientEntry = {
             id: keyId,
             name,
+            projectId,
             key_prefix: keyPrefix,
             masked: `${secret.slice(0, 11)}••••••••${secret.slice(-4).toUpperCase()}`,
+            scopes,
             createdAt,
+            expiresAt,
+            spendLimitMicroCents,
             status: "active",
             is_active: true,
           };
@@ -449,6 +473,8 @@ export default {
             key_id: keyId,
             key_prefix: keyPrefix,
             name,
+            projectId,
+            scopes,
             createdAt,
             apiKeys: existingList,
           }, 201, requestOrigin);
@@ -486,7 +512,7 @@ export default {
         await env.GIFTS.put(`api_key_id:${keyId}`, JSON.stringify(updatedRecord));
 
         const listRaw = await env.GIFTS.get(`user_api_keys:${user.email.toLowerCase()}`);
-        const list = listRaw ? JSON.parse(listRaw) : [];
+        const list = (listRaw ? JSON.parse(listRaw) : []).map(normalizeWorkerApiKey);
         const item = list.find((k) => k.id === keyId);
         if (item) {
           item.key_prefix = newPrefix;

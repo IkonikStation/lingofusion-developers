@@ -382,6 +382,41 @@ function getUserStorageKey(userId: string) {
   return `lingofusion-browser-api-user-${userId}`;
 }
 
+const DEFAULT_API_KEY_SCOPES = ["Text translation", "Music generation", "Chat completions"];
+
+function normalizeApiKey(raw: Partial<BrowserApiKey> & Record<string, unknown>, defaultProjectId = "proj_default"): BrowserApiKey {
+  const keyPrefix = typeof raw.key_prefix === "string" && raw.key_prefix ? raw.key_prefix : undefined;
+  const status = typeof raw.status === "string" && raw.status
+    ? raw.status
+    : raw.is_active === false
+      ? "revoked"
+      : "active";
+  const scopes = Array.isArray(raw.scopes) && raw.scopes.length
+    ? raw.scopes.map(String)
+    : [...DEFAULT_API_KEY_SCOPES];
+  const spendLimit = Number(raw.spendLimitMicroCents);
+  return {
+    id: String(raw.id || randomId("key")),
+    name: String(raw.name || "Default API Key"),
+    projectId: String(raw.projectId || defaultProjectId),
+    masked: String(raw.masked || (keyPrefix ? `${keyPrefix.slice(0, 11)}••••••••` : "sk_live_••••••••")),
+    ...(keyPrefix ? { key_prefix: keyPrefix } : {}),
+    scopes,
+    createdAt: String(raw.createdAt || new Date().toISOString()),
+    expiresAt: raw.expiresAt ? String(raw.expiresAt) : null,
+    spendLimitMicroCents: Number.isFinite(spendLimit) ? spendLimit : 0,
+    status,
+    is_active: raw.is_active !== false && status === "active",
+  };
+}
+
+function normalizeApiKeys(keys: unknown, defaultProjectId = "proj_default"): BrowserApiKey[] {
+  if (!Array.isArray(keys)) return [];
+  return keys
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object")
+    .map((item) => normalizeApiKey(item, defaultProjectId));
+}
+
 function loadState(targetUserId?: string): BrowserState {
   const currentUser = getCurrentUser();
   const userId = targetUserId || currentUser.id;
@@ -407,6 +442,8 @@ function loadState(targetUserId?: string): BrowserState {
     }));
     if (!parsed.dashboard.usageLedger) parsed.dashboard.usageLedger = [];
     if (!parsed.dashboard.depositLedger) parsed.dashboard.depositLedger = [];
+    const defaultProjectId = parsed.dashboard.projects?.[0]?.id || "proj_default";
+    parsed.dashboard.apiKeys = normalizeApiKeys(parsed.dashboard.apiKeys, defaultProjectId);
     if (!parsed.dashboard.user || parsed.dashboard.user.id !== userId) {
       parsed.dashboard.user = {
         id: userId,
@@ -1732,7 +1769,8 @@ export async function browserApi<T>(path: string, options?: RequestInit): Promis
         if (edgeRes.ok) {
           const data = await edgeRes.json();
           if (Array.isArray(data.apiKeys) && data.apiKeys.length) {
-            state.dashboard.apiKeys = data.apiKeys;
+            const defaultProjectId = state.dashboard.projects[0]?.id || "proj_default";
+            state.dashboard.apiKeys = normalizeApiKeys(data.apiKeys, defaultProjectId);
             saveState(state);
           }
         }
@@ -1944,8 +1982,10 @@ export async function browserApi<T>(path: string, options?: RequestInit): Promis
     const body = requestBody(options);
     const project = state.dashboard.projects.find((candidate) => candidate.id === body.projectId && candidate.status === "active") || state.dashboard.projects[0];
     if (!project) fail("active_project_required");
-    const name = String(body.name ?? "").trim();
-    if (!name) fail("key_name_required");
+    const name = String(body.name ?? "").trim() || "Default API Key";
+    const requestedScopes = Array.isArray(body.scopes) && body.scopes.length ? body.scopes.map(String) : [...DEFAULT_API_KEY_SCOPES];
+    const requestedExpiresAt = body.expiresAt ? String(body.expiresAt) : null;
+    const requestedSpendLimitMicroCents = Math.round(Number(body.spendLimit ?? 0) * 100_000_000);
 
     if (DEFAULT_EDGE_GATEWAY_URL && user.provider !== "guest" && user.sessionToken) {
       try {
@@ -1955,7 +1995,13 @@ export async function browserApi<T>(path: string, options?: RequestInit): Promis
             "Content-Type": "application/json",
             Authorization: `Bearer ${user.sessionToken}`,
           },
-          body: JSON.stringify({ name }),
+          body: JSON.stringify({
+            name,
+            projectId: project.id,
+            scopes: requestedScopes,
+            expiresAt: requestedExpiresAt,
+            spendLimit: Number(body.spendLimit ?? 0),
+          }),
         });
         if (edgeRes.ok) {
           const edgeData = await edgeRes.json();
@@ -1963,21 +2009,33 @@ export async function browserApi<T>(path: string, options?: RequestInit): Promis
           const keyId = edgeData.key_id || edgeData.id;
           const keyPrefix = edgeData.key_prefix;
           state.secrets[keyId] = secret;
-          const clientEntry = {
+          const clientEntry: BrowserApiKey = {
             id: keyId,
             name,
             projectId: project.id,
             masked: maskSecret(secret),
             key_prefix: keyPrefix,
-            scopes: ["Text translation", "Music generation", "Chat completions"],
+            scopes: requestedScopes,
             createdAt: edgeData.createdAt || new Date().toISOString(),
-            status: "active" as const,
+            expiresAt: requestedExpiresAt,
+            spendLimitMicroCents: requestedSpendLimitMicroCents,
+            status: "active",
             is_active: true,
           };
-          state.dashboard.apiKeys = edgeData.apiKeys || [
-            clientEntry,
-            ...state.dashboard.apiKeys.filter((k) => k.id !== keyId),
-          ];
+          const normalizedEdgeKeys = Array.isArray(edgeData.apiKeys)
+            ? normalizeApiKeys(edgeData.apiKeys, project.id).map((item) =>
+                item.id === keyId
+                  ? {
+                      ...item,
+                      projectId: item.projectId || project.id,
+                      scopes: requestedScopes,
+                      expiresAt: item.expiresAt ?? requestedExpiresAt,
+                      spendLimitMicroCents: item.spendLimitMicroCents || requestedSpendLimitMicroCents,
+                    }
+                  : item,
+              )
+            : [clientEntry, ...state.dashboard.apiKeys.filter((k) => k.id !== keyId)];
+          state.dashboard.apiKeys = normalizedEdgeKeys;
           saveState(state);
           return { secret, key_id: keyId, key_prefix: keyPrefix, dashboard: state.dashboard } as T;
         }
@@ -1996,10 +2054,10 @@ export async function browserApi<T>(path: string, options?: RequestInit): Promis
       projectId: project.id,
       masked: maskSecret(secret),
       key_prefix: keyPrefix,
-      scopes: Array.isArray(body.scopes) && body.scopes.length ? body.scopes.map(String) : ["Text translation", "Music generation", "Chat completions"],
+      scopes: requestedScopes,
       createdAt: new Date().toISOString(),
-      expiresAt: body.expiresAt ? String(body.expiresAt) : null,
-      spendLimitMicroCents: Math.round(Number(body.spendLimit ?? 0) * 100_000_000),
+      expiresAt: requestedExpiresAt,
+      spendLimitMicroCents: requestedSpendLimitMicroCents,
       status: "active",
       is_active: true,
     });
@@ -2025,7 +2083,10 @@ export async function browserApi<T>(path: string, options?: RequestInit): Promis
           state.secrets[id] = secret;
           key.masked = maskSecret(secret);
           key.key_prefix = edgeData.key_prefix || secret.slice(0, 14);
-          if (Array.isArray(edgeData.apiKeys)) state.dashboard.apiKeys = edgeData.apiKeys;
+          if (Array.isArray(edgeData.apiKeys)) {
+            const defaultProjectId = state.dashboard.projects[0]?.id || "proj_default";
+            state.dashboard.apiKeys = normalizeApiKeys(edgeData.apiKeys, defaultProjectId);
+          }
           saveState(state);
           return { secret, dashboard: state.dashboard } as T;
         }
