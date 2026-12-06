@@ -33,6 +33,8 @@ import { highlightCode } from "../lib/highlightCode";
 import { tokenizeText } from "../lib/tokenizer";
 import { formatUsd } from "../lib/utils";
 import { FeeBreakdownModal } from "./FeeBreakdownModal";
+import { CreateApiKeyModal } from "./CreateApiKeyModal";
+import type { CreateApiKeyPayload } from "./CreateApiKeyModal";
 
 type DashboardModalProps = {
   tc: (text: string) => string;
@@ -315,13 +317,8 @@ export function DashboardModal({
   const [confirmResetLocalData, setConfirmResetLocalData] = useState(false);
   const [busyAction, setBusyAction] = useState("");
   const [newProject, setNewProject] = useState({ name: "", description: "", budget: 100 });
-  const [newKey, setNewKey] = useState({
-    name: "",
-    projectId: "",
-    scopes: ["Text translation", "Music generation"],
-    expiresAt: "",
-    spendLimit: 50,
-  });
+  const [createKeyModalOpen, setCreateKeyModalOpen] = useState(false);
+  const [modalCreatedSecret, setModalCreatedSecret] = useState("");
   const [rechargeAmount, setRechargeAmount] = useState(25);
   const [showFeeModal, setShowFeeModal] = useState(false);
   const [autoRecharge, setAutoRecharge] = useState({
@@ -385,9 +382,6 @@ export function DashboardModal({
     const dashboard = await api<DashboardData>("/api/dashboard");
     setData(dashboard);
     setAutoRecharge(dashboard.autoRecharge);
-    if (!newKey.projectId && dashboard.projects[0]) {
-      setNewKey((current) => ({ ...current, projectId: dashboard.projects[0].id }));
-    }
     setLoading(false);
   };
 
@@ -456,9 +450,6 @@ export function DashboardModal({
   const updateDashboard = (dashboard: DashboardData) => {
     setData(dashboard);
     setAutoRecharge(dashboard.autoRecharge);
-    if (!newKey.projectId && dashboard.projects[0]) {
-      setNewKey((current) => ({ ...current, projectId: dashboard.projects[0].id }));
-    }
   };
 
   const createProject = async () => {
@@ -471,26 +462,25 @@ export function DashboardModal({
     onNotify(tc("Project created"));
   };
 
-  const createKey = async () => {
+  const createKey = async (payload: CreateApiKeyPayload) => {
     if (busyAction) return;
     setBusyAction("create-key");
     try {
-      const payload = {
-        ...newKey,
-        name: newKey.name.trim() || "Default API Key",
-        projectId: newKey.projectId || data?.projects[0]?.id || "",
-      };
       const result = await api<{ secret: string; dashboard: DashboardData }>("/api/keys", {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          ...payload,
+          name: payload.name.trim() || "Default API Key",
+          projectId: payload.projectId || data?.projects[0]?.id || "",
+        }),
       });
       updateDashboard(result.dashboard);
-      setNewKey((current) => ({ ...current, name: "" }));
-      setCreatedSecret(result.secret);
+      setModalCreatedSecret(result.secret);
       setTryKey(result.secret);
-      mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
       const copied = await tryCopyToClipboard(result.secret);
-      onNotify(tc(copied ? "API key created, copied, and shown once" : "API key created and shown once — click Copy to copy it"));
+      onNotify(tc(copied ? "API key created and copied" : "API key created — click Copy to copy it"));
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : tc("Failed to create API key"));
     } finally {
       setBusyAction("");
     }
@@ -830,7 +820,8 @@ export function DashboardModal({
                             type="button"
                             onClick={() => {
                               setTab("API Keys");
-                              onNotify(tc("Create a key first, then come back to Playground"));
+                              setModalCreatedSecret("");
+                              setCreateKeyModalOpen(true);
                             }}
                             className="rounded-md border border-neutral-300 bg-white px-4 py-2.5 text-sm font-medium text-neutral-950 hover:bg-neutral-50 dark:border-white/15 dark:bg-white/5 dark:text-neutral-100 dark:hover:bg-white/10"
                           >
@@ -989,85 +980,120 @@ export function DashboardModal({
                 )}
 
                 {tab === "API Keys" && (
-                  <Panel title="API Keys" description="Create scoped keys for projects. Full secrets are never returned again after creation or rotation.">
-                    <div className="grid gap-3 lg:grid-cols-4">
-                      <TextInput label="Key name" value={newKey.name} onChange={(value) => setNewKey({ ...newKey, name: value })} />
-                      <SelectInput label="Project" value={newKey.projectId} onChange={(value) => setNewKey({ ...newKey, projectId: value })}>
-                        <option value="">{tc("Select project")}</option>
-                        {data.projects.map((project) => <option translate="no" key={project.id} value={project.id}>{project.name}</option>)}
-                      </SelectInput>
-                      <TextInput label="Expiration date" value={newKey.expiresAt} placeholder="YYYY-MM-DD or blank" onChange={(value) => setNewKey({ ...newKey, expiresAt: value })} />
-                      <NumberInput label="Spend limit" value={newKey.spendLimit} min={0} max={1000000} onChange={(value) => setNewKey({ ...newKey, spendLimit: value })} />
-                    </div>
-                    <fieldset className="mt-4">
-                      <legend className="mb-2 text-sm font-medium text-neutral-700 dark:text-neutral-300">{tc("Permissions")}</legend>
-                      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                        {permissionScopes.map((scope) => (
-                          <label key={scope} className="flex items-center gap-2 rounded-md border border-neutral-200 px-3 py-2 text-sm dark:border-white/10">
-                            <input
-                              type="checkbox"
-                              checked={newKey.scopes.includes(scope)}
-                              onChange={(event) =>
-                                setNewKey((current) => ({
-                                  ...current,
-                                  scopes: event.target.checked
-                                    ? [...current.scopes, scope]
-                                    : current.scopes.filter((item) => item !== scope),
-                                }))
-                              }
-                            />
-                            {tc(scope)}
-                          </label>
-                        ))}
+                  <section>
+                    <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="max-w-2xl">
+                        <h3 className="text-2xl font-semibold tracking-tight text-neutral-950 dark:text-neutral-50">
+                          {tc("API Keys")}
+                        </h3>
+                        <p className="mt-1.5 text-sm leading-6 text-neutral-600 dark:text-neutral-400">
+                          {tc("Do not share your API key with others or expose it in client-side code. Full secrets are only shown once on creation.")}
+                        </p>
                       </div>
-                    </fieldset>
-                    <div className="mt-4 flex flex-wrap items-center gap-3">
-                      <ActionButton onClick={createKey} disabled={busyAction === "create-key"}>
-                        <KeyRound className="h-4 w-4" />
-                        {busyAction === "create-key" ? tc("Creating...") : tc("Create key")}
-                      </ActionButton>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setModalCreatedSecret("");
+                          setCreateKeyModalOpen(true);
+                        }}
+                        className="pressable inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-neutral-950 px-4 text-sm font-medium text-white transition hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+                      >
+                        <Plus className="h-4 w-4" />
+                        {tc("Create new secret key")}
+                      </button>
                     </div>
+
+                    {(!currentUser || currentUser.provider === "guest" || !currentUser.sessionToken) && onOpenAuth && (
+                      <div className="mb-5 flex flex-col gap-3 rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm dark:border-white/10 dark:bg-white/[0.04] sm:flex-row sm:items-center sm:justify-between">
+                        <p className="text-neutral-600 dark:text-neutral-300">
+                          {tc("Sign in to generate live server-backed API keys tied to your account balance.")}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onOpenAuth();
+                          }}
+                          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-900 transition hover:bg-neutral-100 dark:border-white/15 dark:bg-white/10 dark:text-white dark:hover:bg-white/15"
+                        >
+                          <LogIn className="h-3.5 w-3.5" />
+                          {tc("Sign in")}
+                        </button>
+                      </div>
+                    )}
+
                     {data.apiKeys.length ? (
-                      <div className="mt-5 space-y-3">
-                        {data.apiKeys.map((key) => {
-                          const keyScopes = Array.isArray(key.scopes) && key.scopes.length
-                            ? key.scopes
-                            : ["Text translation", "Music generation", "Chat completions"];
-                          const projectName =
-                            data.projects.find((project) => project.id === key.projectId)?.name
-                            ?? data.projects[0]?.name
-                            ?? key.projectId
-                            ?? "Default Project";
-                          const keyMasked = key.masked || (key.key_prefix ? `${key.key_prefix}••••••••` : "sk_live_••••••••");
-                          const keyStatus = key.status || "active";
-                          return (
-                            <div key={key.id} className="rounded-lg border border-neutral-200 p-4 dark:border-white/10">
-                              <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                                <div>
-                                  <p className="font-semibold text-neutral-950 dark:text-neutral-50"><span translate="no">{key.name || "Default API Key"}</span></p>
-                                  <p className="mt-1 font-mono text-sm text-neutral-600 dark:text-neutral-400">{keyMasked}</p>
-                                  <p className="mt-2 text-sm text-neutral-500 dark:text-neutral-500">
-                                    {tc("Project")}: {projectName} · {tc("Status")}: {tc(keyStatus)}
+                      <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-white/10">
+                        <div className="divide-y divide-neutral-200 dark:divide-white/10">
+                          {data.apiKeys.map((key) => {
+                            const keyScopes = Array.isArray(key.scopes) && key.scopes.length
+                              ? key.scopes
+                              : ["Text translation", "Music generation", "Chat completions"];
+                            const projectName =
+                              data.projects.find((project) => project.id === key.projectId)?.name
+                              ?? data.projects[0]?.name
+                              ?? key.projectId
+                              ?? "Default Project";
+                            const keyMasked = key.masked || (key.key_prefix ? `${key.key_prefix}••••••••` : "sk_live_••••••••");
+                            const keyStatus = key.status || "active";
+                            const permissionsLabel =
+                              keyScopes.length >= permissionScopes.length
+                                ? tc("All")
+                                : keyScopes.every((s) => s === "Usage read access" || s === "Logs read access")
+                                  ? tc("Read only")
+                                  : `${keyScopes.length} ${tc("permissions")}`;
+                            return (
+                              <div key={key.id} className="flex flex-col gap-3 p-4 transition hover:bg-neutral-50/70 dark:hover:bg-white/[0.02] sm:flex-row sm:items-center sm:justify-between">
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <p className="font-semibold text-neutral-950 dark:text-neutral-50">
+                                      <span translate="no">{key.name || "Default API Key"}</span>
+                                    </p>
+                                    <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+                                      {permissionsLabel}
+                                    </span>
+                                  </div>
+                                  <p className="mt-1 font-mono text-xs text-neutral-600 dark:text-neutral-400">{keyMasked}</p>
+                                  <p className="mt-1.5 text-xs text-neutral-500 dark:text-neutral-500">
+                                    {projectName} · {tc(keyStatus)} · {new Date(key.createdAt).toLocaleDateString()}
                                   </p>
-                                  <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-500">{keyScopes.join(", ")}</p>
                                 </div>
                                 <button
                                   type="button"
                                   onClick={() => setConfirmRotate(key)}
-                                  className="inline-flex items-center justify-center gap-2 rounded-md border border-neutral-300 px-3 py-2 text-sm font-medium text-neutral-950 hover:bg-neutral-50 dark:border-white/15 dark:text-neutral-100 dark:hover:bg-white/10"
+                                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-900 transition hover:bg-neutral-50 dark:border-white/15 dark:text-neutral-100 dark:hover:bg-white/10"
                                 >
-                                  <RefreshCw className="h-4 w-4" />
+                                  <RefreshCw className="h-3.5 w-3.5" />
                                   {tc("Rotate")}
                                 </button>
                               </div>
-                            </div>
-                          );
-                        })}
+                            );
+                          })}
+                        </div>
                       </div>
                     ) : (
-                      <EmptyState title="No API keys yet" detail="Create a project, then create a scoped API key for it." />
+                      <div className="rounded-xl border border-dashed border-neutral-300 p-8 text-center dark:border-white/15">
+                        <KeyRound className="mx-auto h-6 w-6 text-neutral-400" />
+                        <p className="mt-3 text-sm font-semibold text-neutral-950 dark:text-neutral-50">
+                          {tc("No API keys yet")}
+                        </p>
+                        <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
+                          {tc("Create a secret key to authenticate requests to the LingoFusion API.")}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setModalCreatedSecret("");
+                            setCreateKeyModalOpen(true);
+                          }}
+                          className="mt-4 inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-neutral-950 px-4 text-sm font-medium text-white transition hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+                        >
+                          <Plus className="h-4 w-4" />
+                          {tc("Create new secret key")}
+                        </button>
+                      </div>
                     )}
-                  </Panel>
+                  </section>
                 )}
 
                 {tab === "Spend Tracking" && (
@@ -1701,6 +1727,22 @@ export function DashboardModal({
           </main>
         </div>
       </section>
+
+      {createKeyModalOpen && data && (
+        <CreateApiKeyModal
+          projects={data.projects}
+          permissionScopes={permissionScopes}
+          busy={busyAction === "create-key"}
+          createdSecret={modalCreatedSecret}
+          tc={tc}
+          onClose={() => {
+            setCreateKeyModalOpen(false);
+            setModalCreatedSecret("");
+          }}
+          onCreate={createKey}
+          onCopy={(secret) => copyText(secret, tc("Secret copied"))}
+        />
+      )}
 
       {confirmRotate && (
         <ConfirmDialog
