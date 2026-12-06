@@ -12,9 +12,10 @@ import {
   KeyRound,
   LogIn,
   Music,
+  Pencil,
   Plus,
-  RefreshCw,
   ShieldCheck,
+  Trash2,
   Wallet,
   X,
   Zap,
@@ -312,7 +313,8 @@ export function DashboardModal({
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [createdSecret, setCreatedSecret] = useState("");
-  const [confirmRotate, setConfirmRotate] = useState<ApiKey | null>(null);
+  const [editingKey, setEditingKey] = useState<ApiKey | null>(null);
+  const [confirmDeleteKey, setConfirmDeleteKey] = useState<ApiKey | null>(null);
   const [confirmRecharge, setConfirmRecharge] = useState(false);
   const [confirmResetLocalData, setConfirmResetLocalData] = useState(false);
   const [busyAction, setBusyAction] = useState("");
@@ -486,22 +488,36 @@ export function DashboardModal({
     }
   };
 
-  const rotateKey = async (key: ApiKey) => {
+  const updateKey = async (keyId: string, payload: CreateApiKeyPayload) => {
     if (busyAction) return;
-    setBusyAction("rotate-key");
+    setBusyAction("edit-key");
     try {
-      const result = await api<{ secret: string; dashboard: DashboardData }>(`/api/keys/${key.id}/rotate`, {
-        method: "POST",
+      const result = await api<{ dashboard: DashboardData }>(`/api/keys/${encodeURIComponent(keyId)}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
       });
       updateDashboard(result.dashboard);
-      setCreatedSecret(result.secret);
-      setTryKey(result.secret);
-      setConfirmRotate(null);
-      mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-      const copied = await tryCopyToClipboard(result.secret);
-      onNotify(tc(copied ? "API key rotated and copied" : "API key rotated — click Copy to copy it"));
+      setEditingKey(null);
+      onNotify(tc("API key updated"));
     } catch (error) {
-      onNotify(error instanceof Error ? error.message : tc("Failed to rotate API key"));
+      onNotify(error instanceof Error ? error.message : tc("Failed to update API key"));
+    } finally {
+      setBusyAction("");
+    }
+  };
+
+  const deleteKey = async (key: ApiKey) => {
+    if (busyAction) return;
+    setBusyAction("delete-key");
+    try {
+      const result = await api<{ dashboard: DashboardData }>(`/api/keys/${encodeURIComponent(key.id)}`, {
+        method: "DELETE",
+      });
+      updateDashboard(result.dashboard);
+      setConfirmDeleteKey(null);
+      onNotify(tc("API key deleted"));
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : tc("Failed to delete API key"));
     } finally {
       setBusyAction("");
     }
@@ -999,7 +1015,7 @@ export function DashboardModal({
                         className="pressable inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-neutral-950 px-4 text-sm font-medium text-white transition hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
                       >
                         <Plus className="h-4 w-4" />
-                        {tc("Create new secret key")}
+                        {tc("New API key")}
                       </button>
                     </div>
 
@@ -1058,14 +1074,26 @@ export function DashboardModal({
                                     {projectName} · {tc(keyStatus)} · {new Date(key.createdAt).toLocaleDateString()}
                                   </p>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmRotate(key)}
-                                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-900 transition hover:bg-neutral-50 dark:border-white/15 dark:text-neutral-100 dark:hover:bg-white/10"
-                                >
-                                  <RefreshCw className="h-3.5 w-3.5" />
-                                  {tc("Rotate")}
-                                </button>
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    aria-label={tc("Edit API key")}
+                                    title={tc("Edit")}
+                                    onClick={() => setEditingKey(key)}
+                                    className="grid h-8 w-8 place-items-center rounded-lg border border-neutral-200 text-neutral-600 transition hover:border-neutral-300 hover:bg-neutral-100 hover:text-neutral-950 dark:border-white/10 dark:text-neutral-400 dark:hover:border-white/20 dark:hover:bg-white/10 dark:hover:text-white"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={tc("Delete API key")}
+                                    title={tc("Delete")}
+                                    onClick={() => setConfirmDeleteKey(key)}
+                                    className="grid h-8 w-8 place-items-center rounded-lg border border-neutral-200 text-neutral-600 transition hover:border-red-300 hover:bg-red-50 hover:text-red-600 dark:border-white/10 dark:text-neutral-400 dark:hover:border-red-500/40 dark:hover:bg-red-500/10 dark:hover:text-red-400"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
                               </div>
                             );
                           })}
@@ -1730,6 +1758,7 @@ export function DashboardModal({
 
       {createKeyModalOpen && data && (
         <CreateApiKeyModal
+          mode="create"
           projects={data.projects}
           permissionScopes={permissionScopes}
           busy={busyAction === "create-key"}
@@ -1739,18 +1768,34 @@ export function DashboardModal({
             setCreateKeyModalOpen(false);
             setModalCreatedSecret("");
           }}
-          onCreate={createKey}
+          onSubmit={createKey}
           onCopy={(secret) => copyText(secret, tc("Secret copied"))}
         />
       )}
 
-      {confirmRotate && (
+      {editingKey && data && (
+        <CreateApiKeyModal
+          key={editingKey.id}
+          mode="edit"
+          initialKey={editingKey}
+          projects={data.projects}
+          permissionScopes={permissionScopes}
+          busy={busyAction === "edit-key"}
+          createdSecret=""
+          tc={tc}
+          onClose={() => setEditingKey(null)}
+          onSubmit={(payload) => updateKey(editingKey.id, payload)}
+          onCopy={(secret) => copyText(secret, tc("Secret copied"))}
+        />
+      )}
+
+      {confirmDeleteKey && (
         <ConfirmDialog
-          title="Rotate API key?"
-          body="The current key secret will stop working immediately. A replacement will be generated by the backend, shown once, and copied."
-          confirmLabel="Rotate key"
-          onCancel={() => setConfirmRotate(null)}
-          onConfirm={() => rotateKey(confirmRotate)}
+          title="Delete API key?"
+          body={`"${confirmDeleteKey.name || "Default API Key"}" will be permanently revoked and any requests using it will immediately fail.`}
+          confirmLabel="Delete key"
+          onCancel={() => setConfirmDeleteKey(null)}
+          onConfirm={() => deleteKey(confirmDeleteKey)}
         />
       )}
 

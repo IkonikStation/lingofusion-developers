@@ -31,7 +31,7 @@ function getCorsHeaders(origin) {
   const allowed = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
   return {
     "Access-Control-Allow-Origin": allowed,
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization, Idempotency-Key, X-LingoFusion-Client-Token, X-LingoFusion-Billing-Version",
   };
 }
@@ -528,6 +528,54 @@ export default {
         }, 200, requestOrigin);
       }
 
+      if (request.method === "PATCH" && /^\/api\/keys\/[^/]+$/.test(path)) {
+        const user = await signedInUser();
+        if (!user?.email) return jsonResponse({ error: "sign_in_required" }, 401, requestOrigin);
+        const keyId = path.split("/")[3];
+        if (!env.GIFTS) return jsonResponse({ error: "storage_unavailable" }, 503, requestOrigin);
+
+        const recordRaw = await env.GIFTS.get(`api_key_id:${keyId}`);
+        if (!recordRaw) return jsonResponse({ error: "key_not_found" }, 404, requestOrigin);
+        const record = JSON.parse(recordRaw);
+        if (record.email !== user.email.toLowerCase()) return jsonResponse({ error: "forbidden" }, 403, requestOrigin);
+
+        const body = await request.json().catch(() => ({}));
+        const nextName = String(body.name ?? record.name ?? "Default API Key").trim().slice(0, 60) || "Default API Key";
+        const nextProjectId = String(body.projectId ?? record.projectId ?? "proj_default").trim() || "proj_default";
+        const nextScopes = Array.isArray(body.scopes) && body.scopes.length
+          ? body.scopes.map(String)
+          : (Array.isArray(record.scopes) && record.scopes.length ? record.scopes : [...defaultApiKeyScopes]);
+        const nextExpiresAt = body.expiresAt === undefined ? (record.expiresAt || null) : (body.expiresAt ? String(body.expiresAt) : null);
+        const nextSpendLimitMicroCents = body.spendLimit === undefined
+          ? (Number.isFinite(Number(record.spendLimitMicroCents)) ? Number(record.spendLimitMicroCents) : 0)
+          : Math.round(Math.max(0, Number(body.spendLimit) || 0) * 100_000_000);
+
+        const updatedRecord = {
+          ...record,
+          name: nextName,
+          projectId: nextProjectId,
+          scopes: nextScopes,
+          expiresAt: nextExpiresAt,
+          spendLimitMicroCents: nextSpendLimitMicroCents,
+        };
+        await env.GIFTS.put(`api_key_hash:${record.keyHash}`, JSON.stringify(updatedRecord));
+        await env.GIFTS.put(`api_key_id:${keyId}`, JSON.stringify(updatedRecord));
+
+        const listRaw = await env.GIFTS.get(`user_api_keys:${user.email.toLowerCase()}`);
+        const list = (listRaw ? JSON.parse(listRaw) : []).map(normalizeWorkerApiKey);
+        const item = list.find((k) => k.id === keyId);
+        if (item) {
+          item.name = nextName;
+          item.projectId = nextProjectId;
+          item.scopes = nextScopes;
+          item.expiresAt = nextExpiresAt;
+          item.spendLimitMicroCents = nextSpendLimitMicroCents;
+        }
+        await env.GIFTS.put(`user_api_keys:${user.email.toLowerCase()}`, JSON.stringify(list));
+
+        return jsonResponse({ id: keyId, apiKeys: list }, 200, requestOrigin);
+      }
+
       if ((request.method === "DELETE" || request.method === "POST") && /^\/api\/keys\/[^/]+(\/revoke)?$/.test(path)) {
         const user = await signedInUser();
         if (!user?.email) return jsonResponse({ error: "sign_in_required" }, 401, requestOrigin);
@@ -543,7 +591,7 @@ export default {
         await env.GIFTS.delete(`api_key_id:${keyId}`);
 
         const listRaw = await env.GIFTS.get(`user_api_keys:${user.email.toLowerCase()}`);
-        const list = listRaw ? JSON.parse(listRaw).filter((k) => k.id !== keyId) : [];
+        const list = (listRaw ? JSON.parse(listRaw) : []).filter((k) => k.id !== keyId).map(normalizeWorkerApiKey);
         await env.GIFTS.put(`user_api_keys:${user.email.toLowerCase()}`, JSON.stringify(list));
 
         return jsonResponse({ revoked: true, apiKeys: list }, 200, requestOrigin);

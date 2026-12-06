@@ -2100,6 +2100,90 @@ export async function browserApi<T>(path: string, options?: RequestInit): Promis
     key.masked = maskSecret(secret);
     key.key_prefix = secret.slice(0, 14);
     result = { secret, dashboard: state.dashboard };
+  } else if (method === "PATCH" && /^\/api\/keys\/[^/]+$/.test(path)) {
+    const user = getCurrentUser();
+    const id = decodeURIComponent(path.split("/")[3] || "");
+    const body = requestBody(options);
+    const key = state.dashboard.apiKeys.find((candidate) => candidate.id === id);
+    if (!key) fail("key_not_found");
+
+    const updatedName = String(body.name ?? key.name).trim() || key.name || "Default API Key";
+    const updatedProjectId = String(body.projectId || key.projectId || state.dashboard.projects[0]?.id || "proj_default");
+    const updatedScopes = Array.isArray(body.scopes) && body.scopes.length ? body.scopes.map(String) : key.scopes;
+    const updatedExpiresAt = body.expiresAt === undefined ? key.expiresAt : (body.expiresAt ? String(body.expiresAt) : null);
+    const updatedSpendLimitMicroCents =
+      body.spendLimit === undefined
+        ? key.spendLimitMicroCents
+        : Math.round(Math.max(0, Number(body.spendLimit) || 0) * 100_000_000);
+
+    if (DEFAULT_EDGE_GATEWAY_URL && user.provider !== "guest" && user.sessionToken) {
+      try {
+        const edgeRes = await fetch(`${DEFAULT_EDGE_GATEWAY_URL}/api/keys/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${user.sessionToken}`,
+          },
+          body: JSON.stringify({
+            name: updatedName,
+            projectId: updatedProjectId,
+            scopes: updatedScopes,
+            expiresAt: updatedExpiresAt,
+            spendLimit: body.spendLimit === undefined ? updatedSpendLimitMicroCents / 100_000_000 : Number(body.spendLimit) || 0,
+          }),
+        });
+        if (edgeRes.ok) {
+          const edgeData = await edgeRes.json();
+          if (Array.isArray(edgeData.apiKeys)) {
+            const defaultProjectId = state.dashboard.projects[0]?.id || "proj_default";
+            state.dashboard.apiKeys = normalizeApiKeys(edgeData.apiKeys, defaultProjectId);
+            saveState(state);
+            return { dashboard: state.dashboard } as T;
+          }
+        }
+      } catch (err) {
+        console.warn("Edge key update error, applying locally:", err);
+      }
+    }
+
+    key.name = updatedName;
+    key.projectId = updatedProjectId;
+    key.scopes = updatedScopes;
+    key.expiresAt = updatedExpiresAt;
+    key.spendLimitMicroCents = updatedSpendLimitMicroCents;
+    result = { dashboard: state.dashboard };
+  } else if (method === "DELETE" && /^\/api\/keys\/[^/]+$/.test(path)) {
+    const user = getCurrentUser();
+    const id = decodeURIComponent(path.split("/")[3] || "");
+
+    if (DEFAULT_EDGE_GATEWAY_URL && user.provider !== "guest" && user.sessionToken) {
+      try {
+        const edgeRes = await fetch(`${DEFAULT_EDGE_GATEWAY_URL}/api/keys/${encodeURIComponent(id)}/revoke`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${user.sessionToken}`,
+          },
+        });
+        if (edgeRes.ok) {
+          const edgeData = await edgeRes.json().catch(() => ({}));
+          delete state.secrets[id];
+          if (Array.isArray(edgeData.apiKeys)) {
+            const defaultProjectId = state.dashboard.projects[0]?.id || "proj_default";
+            state.dashboard.apiKeys = normalizeApiKeys(edgeData.apiKeys, defaultProjectId);
+          } else {
+            state.dashboard.apiKeys = state.dashboard.apiKeys.filter((candidate) => candidate.id !== id);
+          }
+          saveState(state);
+          return { dashboard: state.dashboard } as T;
+        }
+      } catch (err) {
+        console.warn("Edge key delete error, applying locally:", err);
+      }
+    }
+
+    delete state.secrets[id];
+    state.dashboard.apiKeys = state.dashboard.apiKeys.filter((candidate) => candidate.id !== id);
+    result = { dashboard: state.dashboard };
   } else if (method === "POST" && path === "/api/billing/subscription-checkout") {
     const response = await fetch(`${DEFAULT_EDGE_GATEWAY_URL}/api/billing/subscription-checkout`, {
       method: "POST", headers: { "Content-Type": "application/json", ...(getCurrentUser().sessionToken ? { Authorization: `Bearer ${getCurrentUser().sessionToken}` } : {}) },

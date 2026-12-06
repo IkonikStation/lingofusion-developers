@@ -3970,11 +3970,31 @@ async function route(req, res) {
       return send(res, 201, { secret, key_id: keyId, key_prefix: keyPrefix, dashboard: publicDashboard(db) });
     }
 
-    if (req.method === "DELETE" && url.pathname.match(/^\/api\/keys\/[^/]+$/)) {
-      const keyId = url.pathname.split("/")[3];
-      sqlDb.prepare("UPDATE api_keys SET is_active = 0 WHERE id = ?").run(keyId);
+    if (req.method === "PATCH" && url.pathname.match(/^\/api\/keys\/[^/]+$/)) {
+      const keyId = decodeURIComponent(url.pathname.split("/")[3] || "");
+      const body = await parseBody(req);
       const legacy = db.apiKeys.find((item) => item.id === keyId);
-      if (legacy) legacy.status = "revoked";
+      const sqlKey = sqlDb.prepare("SELECT id, name FROM api_keys WHERE id = ?").get(keyId);
+      if (!legacy && !sqlKey) return send(res, 404, { error: "key_not_found" });
+      const nextName = String(body.name ?? legacy?.name ?? sqlKey?.name ?? "Default API Key").trim() || "Default API Key";
+      if (sqlKey) {
+        sqlDb.prepare("UPDATE api_keys SET name = ? WHERE id = ?").run(nextName, keyId);
+      }
+      if (legacy) {
+        legacy.name = nextName;
+        if (body.projectId) legacy.projectId = String(body.projectId);
+        if (Array.isArray(body.scopes) && body.scopes.length) legacy.scopes = body.scopes.map(String);
+        if (body.expiresAt !== undefined) legacy.expiresAt = body.expiresAt ? String(body.expiresAt) : null;
+        if (body.spendLimit !== undefined) legacy.spendLimitMicroCents = dollarsToMicroCents(body.spendLimit || 0);
+      }
+      await saveDb(db);
+      return send(res, 200, { dashboard: publicDashboard(db) });
+    }
+
+    if (req.method === "DELETE" && url.pathname.match(/^\/api\/keys\/[^/]+$/)) {
+      const keyId = decodeURIComponent(url.pathname.split("/")[3] || "");
+      sqlDb.prepare("UPDATE api_keys SET is_active = 0 WHERE id = ?").run(keyId);
+      db.apiKeys = db.apiKeys.filter((item) => item.id !== keyId);
       await saveDb(db);
       return send(res, 200, { dashboard: publicDashboard(db) });
     }
