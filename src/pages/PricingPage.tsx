@@ -122,7 +122,7 @@ export function PricingPage({
   const [imageInputTokens, setImageInputTokens] = useState(1_000_000);
   const [imageOutputTokens, setImageOutputTokens] = useState(1_000_000);
   const [selectedPdfModel, setSelectedPdfModel] = useState(pdfModels[0].model);
-  const [pdfCount, setPdfCount] = useState(500);
+  const [pdfCount, setPdfCount] = useState(1_000_000);
 
   const activeCurrency: CurrencyCode = "USD";
   const activeRate = 1;
@@ -130,7 +130,24 @@ export function PricingPage({
   const displayCurrency = (usdAmount: number, precise = false) => formatCurrencyAmount(usdAmount, activeCurrency, activeRate, precise);
   const displayPrice = (usdAmount: number | null, unit?: string) => {
     if (usdAmount === null) return "TBD";
-    const suffix = unit === "per_1k_characters" ? "" : unit === "per_second" ? "/sec" : unit === "per_minute" ? "/min" : unit === "per_song" ? " / song" : unit === "per_generation" ? " / gen" : unit === "per_500_extractions" ? " / 500 ex." : "";
+    const suffix =
+      unit === "per_1k_characters"
+        ? ""
+        : unit === "per_second"
+          ? "/sec"
+          : unit === "per_minute"
+            ? "/min"
+            : unit === "per_song"
+              ? " / song"
+              : unit === "per_generation"
+                ? " / gen"
+                : unit === "per_500_extractions"
+                  ? " / 500 ex."
+                  : unit === "per_1m_extractions"
+                    ? " / 1M extractions"
+                    : unit === "per_page_plus_text"
+                      ? " / page + Text translation rates"
+                      : "";
     return `${displayCurrency(usdAmount, true)}${suffix}`;
   };
 
@@ -216,10 +233,11 @@ export function PricingPage({
   }, [selectedImage, imageInputTokens, imageOutputTokens]);
 
   const pdfEstimate = useMemo(() => {
-    if (selectedPdf.model === "PDF text extraction" && selectedPdf.priceUsd !== null) {
-      return Math.ceil(pdfCount / 500) * selectedPdf.priceUsd;
+    if (selectedPdf.priceUsd === null) return null;
+    if (selectedPdf.model === "PDF text extraction") {
+      return (pdfCount / 1_000_000) * selectedPdf.priceUsd;
     }
-    return null;
+    return pdfCount * selectedPdf.priceUsd;
   }, [selectedPdf, pdfCount]);
 
   return (
@@ -520,15 +538,28 @@ export function PricingPage({
           <SectionCalculator
             title="PDF extraction calculator"
             estimateLabel="Estimate"
-            estimate={pdfEstimate === null ? "TBD" : displayCurrency(pdfEstimate, true)}
+            estimate={
+              pdfEstimate === null
+                ? "TBD"
+                : selectedPdf.pricingUnit === "per_page_plus_text"
+                  ? `${displayCurrency(pdfEstimate, true)} + Text translation`
+                  : displayCurrency(pdfEstimate, true)
+            }
           >
-            <SelectField label="Workflow" value={selectedPdfModel} onChange={setSelectedPdfModel}>
+            <SelectField
+              label="Workflow"
+              value={selectedPdfModel}
+              onChange={(model) => {
+                setSelectedPdfModel(model);
+                setPdfCount(model === "PDF text extraction" ? 1_000_000 : 100);
+              }}
+            >
               {pdfModels.map((m) => (
                 <option key={m.model} value={m.model}>{m.model}</option>
               ))}
             </SelectField>
             <NumberField
-              label={selectedPdf.model === "PDF text extraction" ? t("extractions") : t("documents")}
+              label={selectedPdf.model === "PDF text extraction" ? t("extractions") : "Pages"}
               min={0}
               max={Infinity}
               step={1}

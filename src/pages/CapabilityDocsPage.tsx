@@ -84,8 +84,12 @@ const guides: Record<string, Guide> = {
     input: "PDF document", process: "Extract text", output: "Document text",
     overview: "Use PDF text extraction to make document content available for search, review, or a translation workflow. Check extracted text against the original when layout or reading order matters.",
     uses: ["Prepare document text for translation", "Make extracted text searchable", "Review content before further processing"],
-    tips: ["Check the output for missing text and reading order.", "Review tables and complex page layouts against the original.", "PDF editing and translation pricing is listed as to be determined."],
-    prices: pdfModels.map((m) => ({ name: m.model, amount: m.priceUsd, unit: m.priceUsd === null ? "" : "/ 500 extractions" })),
+    tips: ["Check the output for missing text and reading order.", "Review tables and complex page layouts against the original.", "PDF editing and translation is billed at $0.001 per page plus standard text translation rates."],
+    prices: pdfModels.map((m) => ({
+      name: m.model,
+      amount: m.priceUsd,
+      unit: m.pricingUnit === "per_1m_extractions" ? "/ 1M extractions" : m.pricingUnit === "per_page_plus_text" ? "/ page + Text translation rates" : "",
+    })),
   },
 };
 

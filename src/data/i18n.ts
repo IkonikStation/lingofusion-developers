@@ -174,7 +174,7 @@ const en: Record<TranslationKey, string> = {
   billingDubbing: "Dubbing models are billed per minute.",
   billingMusic: "Music generation is billed per generation.",
   billingImage: "Image translation is billed per 1M input and output tokens; rates vary by image size.",
-  billingPdf: "PDF text extraction is billed per 500 extractions; PDF editing and translation pricing is TBD.",
+  billingPdf: "PDF text extraction is billed at $0.02 per 1M extractions; PDF editing and translation is billed at $0.001 per page plus text translation rates.",
   developerDocs: "Developer docs",
   modelReference: "Model reference",
   viewPricing: "View pricing",

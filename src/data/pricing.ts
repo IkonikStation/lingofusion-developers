@@ -23,7 +23,7 @@ export type TextPricingMode = "instant" | "batch" | "fast" | "ultrafast";
 export type SimpleModel = {
   model: string;
   priceUsd: number | null;
-  pricingUnit?: "per_1k_characters" | "per_second" | "per_minute" | "per_song" | "per_generation" | "per_500_extractions";
+  pricingUnit?: "per_1k_characters" | "per_second" | "per_minute" | "per_song" | "per_generation" | "per_500_extractions" | "per_1m_extractions" | "per_page_plus_text";
   description?: string;
   languageCount?: number;
 };
@@ -236,8 +236,8 @@ export function resolveImageModel(
 }
 
 export const pdfModels: SimpleModel[] = [
-  { model: "PDF text extraction", priceUsd: 0.02, pricingUnit: "per_500_extractions" },
-  { model: "PDF editing and translation", priceUsd: null },
+  { model: "PDF text extraction", priceUsd: 0.02, pricingUnit: "per_1m_extractions" },
+  { model: "PDF editing and translation", priceUsd: 0.001, pricingUnit: "per_page_plus_text" },
 ];
 
 export const latestModels = [
