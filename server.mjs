@@ -26,6 +26,16 @@ import { buildModelSystemPrompt } from "./shared/systemPrompts.mjs";
 import { getModelPromotion, getPromotionState } from "./shared/textPricing.mjs";
 import { fetchTextProvider } from "./shared/textProvider.mjs";
 import {
+  DECISIONS_ENDPOINT,
+  DECISIONS_MODEL,
+  DECISIONS_PRICING_VERSION,
+  DECISIONS_UPSTREAM_MODEL,
+  formatDecisionsResult,
+  prepareDecisionsRequest,
+  simulateDecisionsResponse,
+  verifyAndPriceDecisions,
+} from "./shared/decisions.mjs";
+import {
   isVoiceFlashLite, VOICE_FLASH_LITE_MODEL, VOICE_FLASH_LITE_NAME, VOICE_FLASH_LITE_PRICE,
   FLASH_LITE_RATE_LIMIT, FLASH_LITE_WINDOW_MS, flashLiteCostMicros, FlashLiteError,
   prepareFlashLiteSpeech, flashLiteProvider, synthesizeFlashLite, flashLiteAudioHeaders, flashLiteAudioDataUrl,
@@ -96,6 +106,7 @@ const defaultPricingCatalog = [
   { model_id: "LingoFusion", provider: "lingofusion", upstream_model_name: "gpt-6-luna", input_per_million: 1.0000, output_per_million: 5.0000, is_active: 1 },
   { model_id: "LingoFusion Pro", provider: "lingofusion", upstream_model_name: "gpt-6-sol", input_per_million: 3.5000, output_per_million: 20.0000, is_active: 1 },
   { model_id: "Ask LingoFusion", provider: "lingofusion", upstream_model_name: "gpt-6-luna", input_per_million: 2.00, output_per_million: 5.00, is_active: 1 },
+  { model_id: DECISIONS_MODEL, provider: "lingofusion", upstream_model_name: DECISIONS_UPSTREAM_MODEL, input_per_million: 0.2500, output_per_million: 0.0000, is_active: 1 },
   { model_id: "ExplainFusion", provider: "lingofusion", upstream_model_name: "gpt-6-luna", input_per_million: 2.0000, output_per_million: 0.5000, is_active: 1 },
   { model_id: "LingoFusion Ultra", provider: "lingofusion", upstream_model_name: "gpt-6.2-astra", input_per_million: 20.0000, output_per_million: 120.0000, is_active: 1 },
   { model_id: "LingoFusion Voice", provider: "lingofusion", upstream_model_name: "lf_voice_v4", input_per_million: 150.0000, output_per_million: 150.0000, is_active: 1 },
@@ -496,6 +507,7 @@ const realModelRouting = {
   "LingoFusion Lite": { provider: "lingofusion", model: "gpt-5.6-luna", displayModel: "GPT-5.6 Luna" },
   "LingoFusion": { provider: "lingofusion", model: "gpt-6-luna", displayModel: "GPT-6 Luna" },
   "Ask LingoFusion": { provider: "lingofusion", model: "gpt-6-luna", displayModel: "GPT-6 Luna" },
+  "LingoFusion Decisions": { provider: "lingofusion", model: DECISIONS_UPSTREAM_MODEL, displayModel: "GPT-6 Luna" },
   "ExplainFusion": { provider: "lingofusion", model: "gpt-6-luna", displayModel: "GPT-6 Luna" },
   "LingoFusion Explain": { provider: "lingofusion", model: "gpt-6-luna", displayModel: "GPT-6 Luna" },
   "LingoFusion Pro": { provider: "lingofusion", model: "gpt-6-sol", displayModel: "GPT-6 Sol", reasoningModel: "gpt-6.1-sol", reasoningDisplayModel: "GPT-6.1 Sol", reasoningEffort: "medium" },
@@ -3213,6 +3225,158 @@ async function route(req, res) {
         source: "playground",
         db,
       });
+    }
+
+    // =========================================================================
+    // 3a. Decisions Endpoints: /api/pricing/decisions, /v1/decisions, /api/playground/decisions
+    // =========================================================================
+    if (req.method === "POST" && (url.pathname === "/api/pricing/decisions" || url.pathname === "/v1/decisions" || url.pathname === "/api/playground/decisions")) {
+      const isPlayground = url.pathname.startsWith("/api/");
+      let user;
+      let apiKeyId = null;
+      if (isPlayground) {
+        user = getDefaultUser();
+      } else {
+        const auth = authenticateBearerApiKey(req, db);
+        if (auth.error) {
+          return send(res, 401, {
+            error: {
+              message: "Invalid or missing API key in Authorization: Bearer <API_KEY> header.",
+              type: "invalid_request_error",
+              code: auth.error,
+            },
+          });
+        }
+        user = auth.user;
+        apiKeyId = auth.sqlKey?.id || null;
+      }
+
+      let body;
+      let prepared;
+      try {
+        body = await parseBody(req);
+        prepared = prepareDecisionsRequest(body, countTextTokens);
+      } catch (err) {
+        return send(res, 400, { error: "invalid_decisions_request", message: err.message });
+      }
+
+      if (url.pathname === "/api/pricing/decisions") {
+        return send(res, 200, {
+          model: DECISIONS_MODEL,
+          pricing_version: DECISIONS_PRICING_VERSION,
+          maximum_cost_usd: prepared.maximum.cost_usd,
+          maximum_service_fee_usd: 0,
+          input_tokens: prepared.maximum.billed_input_tokens,
+          output_tokens: 0,
+          billed_input_tokens: prepared.maximum.billed_input_tokens,
+          input_rate_per_million: prepared.policy.inputUsdPerMillion,
+          output_rate_per_million: prepared.policy.outputUsdPerMillion,
+          image_count: prepared.imageCount,
+          question_count: prepared.questions.length,
+          notice: "Billed on input tokens only at $0.25 / 1M input tokens and $0.00 / 1M output tokens. Final charges round up once to six decimal USD places.",
+        });
+      }
+
+      const operationId = String(req.headers["idempotency-key"] || randomUUID());
+      if (!/^[A-Za-z0-9_-]{1,100}$/.test(operationId)) {
+        return send(res, 400, { error: "invalid_idempotency_key", message: "Idempotency-Key must be 1–100 alphanumeric, hyphen, or underscore characters." });
+      }
+
+      const fingerprint = hashFingerprint({ pricingVersion: DECISIONS_PRICING_VERSION, payload: prepared.payload });
+      const reservation = reserveNodeTextUsage(sqlDb, {
+        userId: user.id,
+        operationId,
+        fingerprint,
+        maximumMicros: prepared.maximum.chargeMicros,
+      });
+
+      if (reservation.error) {
+        const status = reservation.error === "insufficient_quota" ? 402 : reservation.error === "user_not_found" ? 404 : 409;
+        return send(res, status, { error: reservation.error, message: reservation.message || "Reservation failed." });
+      }
+
+      if (reservation.replay) {
+        if (reservation.status !== "settled") {
+          return send(res, 409, { error: "request_pending_reconciliation", operation_id: operationId });
+        }
+        const refreshed = sqlDb.prepare("SELECT balance_usd FROM users WHERE id = ?").get(user.id);
+        const balanceUsd = Number(refreshed?.balance_usd ?? user.balance_usd);
+        return send(res, 200, {
+          ...reservation.result,
+          balance_usd: balanceUsd,
+          billed_usd: Number(((reservation.actualMicros ?? 0) / 1e6).toFixed(6)),
+          usage: { ...(reservation.result?.usage || {}), balance_usd: balanceUsd },
+          replay: true,
+        });
+      }
+
+      const useRealModels = String(process.env.LINGOFUSION_REAL_MODELS || "").toLowerCase() === "true" && Boolean(process.env.OPENAI_API_KEY);
+      let providerData;
+      if (useRealModels) {
+        let upstreamRes;
+        try {
+          upstreamRes = await fetch(DECISIONS_ENDPOINT, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+            },
+            body: JSON.stringify(prepared.payload),
+            signal: AbortSignal.timeout(120_000),
+          });
+        } catch {
+          markNodeTextUncertain(sqlDb, operationId, user.id);
+          return send(res, 502, { error: "provider_outcome_unknown", operation_id: operationId, message: "The configured decisions provider could not be reached." });
+        }
+        if (!upstreamRes.ok) {
+          const errText = await upstreamRes.text().catch(() => "");
+          markNodeTextUncertain(sqlDb, operationId, user.id);
+          return send(res, 502, { error: "provider_request_failed", operation_id: operationId, status: upstreamRes.status, message: `Decisions provider returned HTTP ${upstreamRes.status}${errText ? `: ${errText.slice(0, 300)}` : ""}` });
+        }
+        try {
+          providerData = await upstreamRes.json();
+        } catch (err) {
+          markNodeTextUncertain(sqlDb, operationId, user.id);
+          return send(res, 502, { error: "usage_requires_reconciliation", operation_id: operationId, message: err.message });
+        }
+      } else {
+        providerData = simulateDecisionsResponse(prepared, operationId);
+      }
+
+      try {
+        const price = verifyAndPriceDecisions(prepared, providerData);
+        const result = formatDecisionsResult(prepared, providerData, price, operationId);
+        const refundMicros = Math.max(0, prepared.maximum.chargeMicros - price.chargeMicros);
+        const refundUsd = Number((refundMicros / 1e6).toFixed(6));
+        const providerRequestId = String(providerData.id || `dec_${operationId}`);
+
+        sqlDb.exec("BEGIN IMMEDIATE TRANSACTION");
+        try {
+          if (refundUsd > 0) {
+            sqlDb.prepare("UPDATE users SET balance_usd = ROUND(balance_usd + ?, 6) WHERE id = ?").run(refundUsd, user.id);
+          }
+          sqlDb.prepare(
+            "UPDATE text_usage_reservations SET actual_micros = ?, provider_request_id = ?, status = 'settled', result = ? WHERE operation_id = ? AND user_id = ?"
+          ).run(price.chargeMicros, providerRequestId, JSON.stringify(result), operationId, user.id);
+          sqlDb.exec("COMMIT");
+        } catch (txErr) {
+          try { sqlDb.exec("ROLLBACK"); } catch {}
+          throw txErr;
+        }
+
+        const updatedUser = sqlDb.prepare("SELECT balance_usd FROM users WHERE id = ?").get(user.id);
+        const balanceUsd = Number(updatedUser?.balance_usd ?? user.balance_usd);
+        return send(res, 200, {
+          ...result,
+          billed_usd: price.cost_usd,
+          balance_usd: balanceUsd,
+          usage: { ...result.usage, balance_usd: balanceUsd },
+          ...(useRealModels ? {} : { simulated: true }),
+        });
+      } catch (err) {
+        markNodeTextUncertain(sqlDb, operationId, user.id);
+        return send(res, 502, { error: "usage_requires_reconciliation", operation_id: operationId, message: err.message });
+      }
     }
 
     // =========================================================================

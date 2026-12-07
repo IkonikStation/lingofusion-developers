@@ -36,7 +36,7 @@ export function ModelsPage({
     const matchesCategory = activeTab === "all" ||
       (activeTab === "local" && model.local) ||
       (activeTab === "flagship" && ["LingoFusion", "LingoFusion Pro", "LingoFusion Ultra"].includes(model.model)) ||
-      (activeTab === "efficient" && ["LingoFusion Spark", "LingoFusion Lite", "ExplainFusion"].includes(model.model));
+      (activeTab === "efficient" && ["LingoFusion Spark", "LingoFusion Lite", "LingoFusion Decisions", "ExplainFusion"].includes(model.model));
     return matchesQuery && matchesCategory;
   });
   const featured = ["LingoFusion", "LingoFusion Pro", "LingoFusion Ultra"]

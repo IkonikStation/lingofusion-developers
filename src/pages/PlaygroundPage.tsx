@@ -1,5 +1,6 @@
 import { completedMusicUrl, toggleMusicPlayback } from "../../shared/musicPlayback.mjs";
 import { AskLingoFusionPanel } from "../components/AskLingoFusionPanel";
+import { DecisionsPanel } from "../components/DecisionsPanel";
 import { LOOKUP_POLICY } from "../../shared/webTranslation.mjs";
 import { buildPromptMessages } from "../../shared/promptMessages.mjs";
 import { TranscriptionPanel } from '../components/TranscriptionPanel';
@@ -28,6 +29,7 @@ import {
   Music,
   Play,
   Plus,
+  Scale,
   SlidersHorizontal,
   Sparkles,
   Square,
@@ -354,8 +356,9 @@ export function PlaygroundPage({
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Playground modality: text translation vs in-image translation vs voice synthesis vs music generation vs dubbing
-  const [mode, setMode] = useState<"text" | "image" | "voice" | "music" | "dubbing" | "transcription" | "ask">(() => {
+  const [mode, setMode] = useState<"text" | "image" | "voice" | "music" | "dubbing" | "transcription" | "ask" | "decisions">(() => {
     const q = pageQuery().get("mode");
+    if (q === "decisions" || requestedModel === "LingoFusion Decisions" || requestedModel?.toLowerCase() === "lingofusion-decisions") return "decisions";
     if (q === "ask" || requestedModel === "Ask LingoFusion") return "ask";
     if (q === "transcription" || requestedModel?.includes("Transcribe")) return "transcription";
     if (q === "dubbing" || q === "dub") return "dubbing";
@@ -383,6 +386,7 @@ export function PlaygroundPage({
 
   const PLAYGROUND_MODES = [
     { id: "ask" as const, label: "Ask LingoFusion", icon: FileText },
+    { id: "decisions" as const, label: "Decisions", icon: Scale },
     { id: "text" as const, label: "Text", icon: FileText },
     { id: "image" as const, label: "Image", icon: ImageIcon },
     { id: "voice" as const, label: "Voice", icon: Volume2 },
@@ -2495,7 +2499,7 @@ export function PlaygroundPage({
       </nav>
 
       {/* Workspace: configuration above the input and output. */}
-      {mode === "ask" ? <AskLingoFusionPanel key={activeUserId} onBalance={updateBalance} onSignIn={onOpenAuth} /> : mode === "transcription" ? <TranscriptionPanel key={activeUserId} initialModel={requestedModel ?? undefined} onBalance={updateBalance} onSignIn={onOpenAuth} /> : (
+      {mode === "ask" ? <AskLingoFusionPanel key={activeUserId} onBalance={updateBalance} onSignIn={onOpenAuth} /> : mode === "decisions" ? <DecisionsPanel key={activeUserId} onBalance={updateBalance} onSignIn={onOpenAuth} /> : mode === "transcription" ? <TranscriptionPanel key={activeUserId} initialModel={requestedModel ?? undefined} onBalance={updateBalance} onSignIn={onOpenAuth} /> : (
       <div className="playground-workspace mt-5 rounded-2xl border border-neutral-200/90 bg-white dark:border-white/10 dark:bg-neutral-900/70">
         {/* Control Bar: Language Pair → Modality & Model → Options & Run */}
         <div className="playground-toolbar rounded-t-2xl border-b border-neutral-200/80 p-4 dark:border-white/10 sm:p-5">

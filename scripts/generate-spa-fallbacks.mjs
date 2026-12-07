@@ -43,6 +43,7 @@ const routes = [
   "models/lingofusion",
   "models/lingofusion-nano",
   "models/lingofusion-lite",
+  "models/lingofusion-decisions",
   "models/lingofusion-pro",
   "models/explainfusion",
   "models/lingofusion-explain",

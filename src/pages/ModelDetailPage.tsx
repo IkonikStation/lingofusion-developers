@@ -123,6 +123,18 @@ export const modelProfileSpecs: Record<string, ModelProfileSpec> = {
     description: "LingoFusion Pro is a professional-grade translator built for complex, high-stakes localization. It preserves context, tone, and ambiguity across long documents, keeps terminology consistent, and handles specialized subject matter with care. When accuracy and nuance are non-negotiable — legal, medical, technical, or marketing content — Pro delivers professional-quality results you can trust.",
     limitations: ["Higher latency than standard LingoFusion", "Very long jobs may be better suited to Batch", "Human review remains recommended for regulated content"],
   },
+  "LingoFusion Decisions": {
+    reasoning: "Structured",
+    reasoningLevel: 3,
+    speed: "Fastest",
+    speedLevel: 4,
+    speedRank: 1,
+    contextWindow: "1,000,000",
+    maxOutput: "Typed answers",
+    quality: "Calibrated",
+    description: "LingoFusion Decisions evaluates text, system instructions, and images against up to 400 structured questions per request, returning calibrated predicate probabilities, category choices, and ordered rubric scores instead of prose. Billed on input tokens only at $0.25 per 1M input tokens and $0.00 per 1M output tokens.",
+    limitations: ["Returns typed predicate, choice, and score answers rather than free-form prose", "System/developer instructions must be text-only", "Available at Standard processing speed only"],
+  },
   ExplainFusion: {
     reasoning: "Higher",
     reasoningLevel: 4,
@@ -191,7 +203,33 @@ export function ModelDetailPage({
     ...comparisonModels.map((model) => model[comparisonMetric === "input" ? "inputUsd" : "outputUsd"]),
   );
 
-  const requestSnippet = `curl https://api.lingofusion.ai/v1/translate \\
+  const requestSnippet =
+    modelName === "LingoFusion Decisions"
+      ? `curl https://api.lingofusion.ai/v1/decisions \\
+  -H "Authorization: Bearer $LINGOFUSION_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "LingoFusion Decisions",
+    "system_prompt": "Evaluate customer reports accurately and strictly.",
+    "prompt": "The package arrived with a cracked screen.",
+    "questions": [
+      {
+        "type": "predicate",
+        "name": "is_damaged",
+        "instructions": "Does the customer report physical damage?"
+      },
+      {
+        "type": "choice",
+        "name": "department",
+        "instructions": "Which team should handle this?",
+        "choices": [
+          { "value": "returns", "description": "Damaged items and refunds" },
+          { "value": "technical", "description": "Software or setup issues" }
+        ]
+      }
+    ]
+  }'`
+      : `curl https://api.lingofusion.ai/v1/translate \\
   -H "Authorization: Bearer $LINGOFUSION_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{

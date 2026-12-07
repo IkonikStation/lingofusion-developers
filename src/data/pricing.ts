@@ -56,13 +56,14 @@ export const textModels: TextModel[] = [
   },
   { model: "LingoFusion Pro", inputUsd: 3.50, outputUsd: 20.00 },
   { model: "Ask LingoFusion", inputUsd: 2.00, outputUsd: 5.00 },
+  { model: "LingoFusion Decisions", inputUsd: 0.25, outputUsd: 0.00 },
   { model: "ExplainFusion", inputUsd: 2.00, outputUsd: 0.50 },
   { model: "LingoFusion Ultra", inputUsd: 20.00, outputUsd: 120.00 },
 ];
 
 export const textModelsByPricingMode: Record<TextPricingMode, TextModel[]> = {
   instant: textModels,
-  batch: textModels.filter((model) => model.model !== "Ask LingoFusion").map((model) => ({
+  batch: textModels.filter((model) => model.model !== "Ask LingoFusion" && model.model !== "LingoFusion Decisions").map((model) => ({
       ...model,
       inputUsd: model.inputUsd / 2,
       outputUsd: model.outputUsd / 2,
@@ -144,6 +145,13 @@ export const textModelPresentations: Record<string, TextModelPresentation> = {
     capability: "Conversational assistance for language learning, writing, coding, and general questions.",
     bestFor: "Questions that benefit from explanation and follow-up.",
     features: ["Multilingual chat", "Conversation history within a chat", "Standard processing"],
+  },
+  "LingoFusion Decisions": {
+    image: "/assets/models/lingofusion-lite.png",
+    imageScale: 1.71,
+    capability: "High-speed structured classification, routing, and rubric scoring over text and images.",
+    bestFor: "Predicate probabilities, category choices, and ordered rubric scores with $0.00 output token pricing.",
+    features: ["Predicate, choice & score answers", "System prompt, prompt & image input", "Calibrated probabilities", "$0.25 / 1M input · $0.00 output"],
   },
   ExplainFusion: {
     image: "/assets/models/explainfusion.png",
@@ -246,6 +254,7 @@ export const latestModels = [
   "ExplainFusion",
   "LingoFusion",
   "LingoFusion Lite",
+  "LingoFusion Decisions",
   "LingoFusion Native Air",
   "LingoFusion Native Core",
   "LingoFusion Native Max",
@@ -299,6 +308,7 @@ export const navMenus = {
     "ExplainFusion",
     "LingoFusion",
     "LingoFusion Lite",
+    "LingoFusion Decisions",
     "LingoFusion Native Air",
     "LingoFusion Native Core",
     "LingoFusion Native Max",
@@ -354,6 +364,8 @@ export const modelDetails: Record<string, string> = {
     "Recommended default model for most text generation and translation workloads.",
   "LingoFusion Lite":
     "Low-cost, fast model for simple translation, extraction, and classification.",
+  "LingoFusion Decisions":
+    "Ultra-fast structured decision model for predicate checks, category choices, and rubric scoring over text and images at $0.25/1M input and $0.00/1M output.",
   "LingoFusion Spark":
     "Ultra-efficient model for high-volume utility tasks and latency-sensitive flows.",
   "LingoFusion Native Air":

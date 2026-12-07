@@ -4,6 +4,8 @@ import { isVoiceFlashLite, VOICE_FLASH_LITE_MODEL, VOICE_FLASH_LITE_NAME } from 
 import { voiceFlashLite } from "./voiceFlashLite.mjs";
 import { transcriptionRequest, createLiveTranscription, connectLiveTranscription } from './transcription.mjs';
 import { meteredText } from './meteredText.mjs';
+import { meteredDecisions } from './decisions.mjs';
+import { DECISIONS_MODEL } from '../shared/decisions.mjs';
 import { getPromotionState } from '../shared/textPricing.mjs';
 import { BILLING_POLICY, STRIPE_API_VERSION, depositQuote, requireUsd, retrieveCheckout, subscriptionQuote } from "../shared/billing.mjs";
 import { buildModelSystemPrompt } from "../shared/systemPrompts.mjs";
@@ -379,6 +381,7 @@ export default {
               { id: "LingoFusion Pro", object: "model", created: 1730000000, owned_by: "lingofusion" },
               { id: "LingoFusion Ultra", object: "model", created: 1730000000, owned_by: "lingofusion" },
               { id: "Ask LingoFusion", object: "model", owned_by: "lingofusion" },
+              { id: DECISIONS_MODEL, object: "model", created: 1730000000, owned_by: "lingofusion" },
               { id: "ExplainFusion", object: "model", created: 1730000000, owned_by: "lingofusion" },
               { id: "LingoFusion Voice", object: "model", created: 1730000000, owned_by: "lingofusion" },
               { id: "LingoFusion Voice Flash", object: "model", created: 1730000000, owned_by: "lingofusion" },
@@ -1017,6 +1020,26 @@ export default {
         }
         return await meteredText(textRequest, env, { email: user.email.toLowerCase() },
           (data, status = 200) => jsonResponse(data, status, requestOrigin), path === "/api/pricing/text", context);
+      }
+
+      // LingoFusion Decisions (/v1/decisions, /api/playground/decisions, /api/pricing/decisions)
+      if (request.method === "POST" && ["/v1/decisions", "/api/playground/decisions", "/api/pricing/decisions"].includes(path)) {
+        const user = await authenticateUser();
+        if (!user || user.error) return jsonResponse({ error: "sign_in_required" }, 401, requestOrigin);
+        const quoteOnly = path === "/api/pricing/decisions";
+        if (!quoteOnly && !request.headers.has("Idempotency-Key")) {
+          const funds = await billingLedger(env, { action: "balance", email: user.email.toLowerCase() });
+          if (!funds.unlimited_balance && funds.balance_usd <= 0) {
+            return jsonResponse({ error: { code: "insufficient_quota", message: "Insufficient balance. Please deposit credits." } }, 402, requestOrigin);
+          }
+        }
+        return await meteredDecisions(
+          request,
+          env,
+          { email: user.email.toLowerCase() },
+          (data, status = 200) => jsonResponse(data, status, requestOrigin),
+          quoteOnly,
+        );
       }
 
       // 4c. Image Translation / Edits Proxy
