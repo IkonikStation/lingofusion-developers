@@ -1,4 +1,5 @@
 import { readCreditOffer, creditOfferActive } from '../shared/creditOffer.mjs';
+import { challengeLedger, reviewChallenge } from './challenge.mjs';
 import { AUDIO_RATE, audioCharge } from '../shared/transcription.mjs';
 import { assertSession, assertCharge, depositQuote, BILLING_POLICY, netCreditCents } from '../shared/billing.mjs';
 import {
@@ -71,6 +72,17 @@ export class BillingLedger {
         const payload = await request.json();
         const { action, email, order, session, delta, operationId, gifts, hold, gift, fingerprint, maximumMicros, actualMicros, result, evidence, liveCheckpoint } = payload;
         const storage = this.state.storage;
+        if (action === 'challengeReview') return await reviewChallenge(this, payload);
+        if (action === 'challengeReviewList') {
+          const pending = (await storage.get('challengePending')) || [];
+          const claims = [];
+          for (const id of pending) {
+            const claim = await storage.get(`challengeClaim:${id}`);
+            if (claim?.status === 'pending_recording_review') claims.push(claim);
+          }
+          return Response.json({ claims });
+        }
+        if (['challengeStatus', 'challengeStart', 'challengeMove', 'challengeClaim'].includes(action)) return await challengeLedger(this, payload);
         if (action === 'creditOfferStatus' || action === 'creditOfferClaim') {
           if (typeof email !== 'string' || !email.includes('@')) throw new Error('Sign in to claim.');
           const owner = email.trim().toLowerCase();

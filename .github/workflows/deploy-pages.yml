@@ -48,6 +48,9 @@ jobs:
       - name: Check chat rendering
         run: pnpm test:chat
 
+      - name: Verify challenge guarantees and server validation
+        run: pnpm test:challenge
+
       - name: Check localization
         run: pnpm test:localization
 

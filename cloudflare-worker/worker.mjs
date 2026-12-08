@@ -1,4 +1,5 @@
 import { readCreditOffer, creditOfferActive } from '../shared/creditOffer.mjs';
+import { challengeConfig } from './challenge.mjs';
 import { IMAGE_TRANSLATION_MODEL } from "../shared/imageTranslation.mjs";
 import { isVoiceFlashLite, VOICE_FLASH_LITE_MODEL, VOICE_FLASH_LITE_NAME } from "../shared/voiceFlashLite.mjs";
 import { voiceFlashLite } from "./voiceFlashLite.mjs";
@@ -34,7 +35,7 @@ function getCorsHeaders(origin) {
   return {
     "Access-Control-Allow-Origin": allowed,
     "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, Idempotency-Key, X-LingoFusion-Client-Token, X-LingoFusion-Billing-Version",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, Idempotency-Key, X-LingoFusion-Client-Token, X-LingoFusion-Billing-Version, X-LingoFusion-Challenge-Token",
   };
 }
 
@@ -598,6 +599,40 @@ export default {
         await env.GIFTS.put(`user_api_keys:${user.email.toLowerCase()}`, JSON.stringify(list));
 
         return jsonResponse({ revoked: true, apiKeys: list }, 200, requestOrigin);
+      }
+
+      if (path === '/api/challenge' || path === '/api/challenge/review') {
+        const respond = (data, status = 200) => {
+          const response = jsonResponse(data, status, requestOrigin);
+          response.headers.set('Cache-Control', 'no-store');
+          return response;
+        };
+        if (!['GET', 'POST'].includes(request.method)) return respond({ message: 'Method not allowed.' }, 405);
+        const user = await signedInUser();
+        const authenticated = !!user?.email && !user.isApiKey;
+        if (path.endsWith('/review')) {
+          const reviewerHash = env.CHALLENGE_REVIEWER_EMAIL_SHA256 || env.UNLIMITED_OWNER_EMAIL_SHA256;
+          if (!authenticated || !/^[a-f0-9]{64}$/.test(reviewerHash || '') || await hashSecret(user.email) !== reviewerHash) return respond({ message: 'Challenge reviewer access required.' }, 403);
+          if (request.method === 'GET') return respond(await billingLedger(env, { action: 'challengeReviewList' }));
+          const body = await request.json();
+          try {
+            const result = await billingLedger(env, { action: 'challengeReview', gameId: body.gameId, approve: body.approve, recordingVerified: body.recordingVerified, note: body.note, reviewer: user.email });
+            return respond(result);
+          } catch (error) { return respond({ message: error.message }, error.status || 409); }
+        }
+        const size = Number(url.searchParams.get('size') || 3);
+        const guest = request.headers.get('x-lingofusion-challenge-token') || '';
+        const owner = authenticated ? user.email : /^[a-f0-9-]{36}$/.test(guest) ? `guest:${guest}` : null;
+        if (request.method === 'GET' && !owner) return respond(challengeConfig(size));
+        if (!owner) return respond({ message: 'Sign in or provide a guest challenge token.' }, 401);
+        const body = request.method === 'POST' ? await request.json() : {};
+        const actions = { start: 'challengeStart', move: 'challengeMove', claim: 'challengeClaim' };
+        const action = request.method === 'GET' ? 'challengeStatus' : Object.hasOwn(actions, body.action) ? actions[body.action] : null;
+        if (!action) return respond({ message: 'Unknown challenge action.' }, 400);
+        if (action === 'challengeClaim' && !authenticated) return respond({ message: 'Sign in to claim a reward.' }, 401);
+        try {
+          return respond(await billingLedger(env, { action, owner, authenticated, size: request.method === 'GET' ? size : body.size, first: body.first, gameId: body.gameId, cell: body.cell, revision: body.revision, recordingUrl: body.recordingUrl, unedited: body.unedited, screenCapture: body.screenCapture, facecam: body.facecam, handcam: body.handcam }));
+        } catch (error) { return respond({ message: error.message }, error.status || 409); }
       }
 
       if (path === '/api/credit-offer' && ['GET', 'POST'].includes(request.method)) {

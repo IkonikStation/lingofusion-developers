@@ -1,4 +1,5 @@
 import { completedMusicUrl, toggleMusicPlayback } from "../../shared/musicPlayback.mjs";
+import { ChallengeLauncher } from '../components/Challenge';
 import { AskLingoFusionPanel } from "../components/AskLingoFusionPanel";
 import { DecisionsPanel } from "../components/DecisionsPanel";
 import { LOOKUP_POLICY } from "../../shared/webTranslation.mjs";
@@ -1935,6 +1936,7 @@ export function PlaygroundPage({
             </span>
           </div>
 
+          <ChallengeLauncher onSignIn={onOpenAuth} />
           <button
             type="button"
             data-testid="playground-topup-btn"

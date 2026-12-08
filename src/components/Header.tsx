@@ -16,6 +16,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { AuthUser } from "../data/auth";
 import type { TranslationKey } from "../data/i18n";
 import { formatUsd } from "../lib/utils";
+import { ChallengeLauncher } from './Challenge';
 
 type HeaderProps = {
   activePage: string;
@@ -205,6 +206,7 @@ export function Header({
           </button>
 
           {/* Minimal Search bar */}
+          <ChallengeLauncher compact onSignIn={onOpenAuth} />
           <div ref={searchRef} className="relative hidden w-44 xl:block lg:w-52">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
             <input
