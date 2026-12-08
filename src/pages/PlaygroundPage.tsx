@@ -1900,11 +1900,14 @@ export function PlaygroundPage({
     <section className="playground mx-auto max-w-5xl py-1 sm:py-3" aria-labelledby="playground-heading">
       {/* Page title and wallet */}
       <div className="playground-header flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
-        <div className="flex items-center gap-3.5">
-          <div>
-            <h1 id="playground-heading" className="text-3xl font-semibold tracking-tight text-neutral-950 dark:text-white">
-              Playground
-            </h1>
+        <div className="playground-intro flex items-center gap-3.5">
+          <div className="min-w-0 w-full">
+            <div className="playground-title-row">
+              <h1 id="playground-heading" className="text-3xl font-semibold tracking-tight text-neutral-950 dark:text-white">
+                Playground
+              </h1>
+              <ChallengeLauncher onSignIn={onOpenAuth} className="playground-mobile-challenge" testId="playground-title-challenge" />
+            </div>
             <p className="mt-2 max-w-xl text-sm leading-6 text-neutral-500 dark:text-neutral-400">
               {mode === "ask" ? "Ask questions, get explanations, and continue the conversation." : mode === "transcription" ? "Upload a recording or transcribe live audio into text." : mode === "image"
                 ? "Upload an image or paste a URL, then translate the text inside it."

@@ -1061,6 +1061,8 @@ a {
 .playground-header { gap: 20px 32px; }
 .playground-header h1 { font-size: 28px; line-height: 1.2; letter-spacing: -.035em; }
 .playground-header p { margin-top: 8px; max-width: 34rem; }
+.playground-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.playground .playground-mobile-challenge { display: none; }
 .playground-wallet { gap: 8px; }
 .playground-wallet > div { background: transparent; border-color: var(--playground-line); border-radius: 10px; }
 .playground-wallet > button { border-radius: 10px; box-shadow: none; }
@@ -1132,6 +1134,10 @@ a {
 }
 @media (max-width: 767px) {
   .playground-header h1 { font-size: 26px; }
+  .playground-intro { width: 100%; }
+  .playground .playground-mobile-challenge { display: inline-flex; flex-shrink: 0; margin-left: auto; }
+  .playground-wallet > .challenge-launch,
+  .site-header .challenge-header-on-playground { display: none; }
   .playground-wallet > div { flex: 1; justify-content: center; }
   .playground-wallet > button { flex: 1; }
   .playground-modes { margin-top: 24px; padding-bottom: 16px; }
@@ -1166,6 +1172,11 @@ a {
   .playground-chat > div:first-child, .playground-chat form,
   .playground-transcription > div:first-child { padding: 16px; }
   .playground-chat form button[type="submit"] { width: 100%; min-height: 44px; }
+}
+
+@media (max-width: 359px) {
+  .playground-title-row { gap: 8px; }
+  .playground .playground-mobile-challenge { gap: 5px; padding-inline: 10px; font-size: 11px; }
 }
 
 /* Wallet funding and gifting share a compact, readable checkout preview. */

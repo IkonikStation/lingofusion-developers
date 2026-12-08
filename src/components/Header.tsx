@@ -206,7 +206,7 @@ export function Header({
           </button>
 
           {/* Minimal Search bar */}
-          <ChallengeLauncher compact onSignIn={onOpenAuth} />
+          <ChallengeLauncher compact onSignIn={onOpenAuth} className={activePage === 'Playground' ? 'challenge-header-on-playground' : ''} />
           <div ref={searchRef} className="relative hidden w-44 xl:block lg:w-52">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
             <input

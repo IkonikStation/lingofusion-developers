@@ -27,11 +27,11 @@ function guestToken() {
   } catch { return crypto.randomUUID(); }
 }
 
-export function ChallengeLauncher({ onSignIn, compact = false }: { onSignIn?: () => void; compact?: boolean }) {
+export function ChallengeLauncher({ onSignIn, compact = false, className = '', testId }: { onSignIn?: () => void; compact?: boolean; className?: string; testId?: string }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   return <>
-    <button ref={trigger} type="button" aria-label="$1,000 Challenge" data-testid={compact ? 'header-challenge' : 'playground-challenge'} onClick={() => setOpen(true)} className={`challenge-launch ${compact ? 'challenge-launch-compact' : ''}`}><Trophy aria-hidden="true" size={14} /><span>$1,000 Challenge</span></button>
+    <button ref={trigger} type="button" aria-label="$1,000 Challenge" data-testid={testId || (compact ? 'header-challenge' : 'playground-challenge')} onClick={() => setOpen(true)} className={`challenge-launch ${compact ? 'challenge-launch-compact' : ''} ${className}`}><Trophy aria-hidden="true" size={14} /><span>$1,000 Challenge</span></button>
     {open && createPortal(<ChallengeDialog onClose={() => { setOpen(false); trigger.current?.focus(); }} onSignIn={() => { setOpen(false); onSignIn?.(); }} />, document.body)}
   </>;
 }
