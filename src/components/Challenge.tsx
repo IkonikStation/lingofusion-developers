@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Hand, Loader2, RotateCcw, ShieldCheck, Trophy, Volume2, VolumeX, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Hand, Loader2, Move, RotateCcw, ShieldCheck, Trophy, Volume2, VolumeX, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { getCurrentUser, subscribeAuth } from '../data/auth';
 import { DEFAULT_EDGE_GATEWAY_URL } from '../data/browserApi';
 import { CHALLENGE_DESCRIPTION } from '../../shared/challengeRules.mjs';
@@ -11,6 +11,12 @@ type Game = { id: string; size: number; first: string; board: number[]; revision
 type Score = { attempts: number; wins: number; losses: number; draws: number };
 type Reply = { proof: Proof; game?: Game; scoreboard?: Score; claim?: { id: string; status: string } };
 const blankScore = { attempts: 0, wins: 0, losses: 0, draws: 0 };
+
+function Mark({ mark }: { mark: number }) {
+  return <svg className="challenge-mark" viewBox="0 0 40 40" aria-hidden="true">
+    {mark === 1 ? <path d="M11 11 29 29 M29 11 11 29" /> : <circle cx="20" cy="20" r="12" />}
+  </svg>;
+}
 
 function guestToken() {
   const key = 'lingofusion-challenge-guest';
@@ -33,6 +39,7 @@ export function ChallengeLauncher({ onSignIn, compact = false }: { onSignIn?: ()
 function ChallengeDialog({ onClose, onSignIn }: { onClose: () => void; onSignIn: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const token = useRef(guestToken());
   const [user, setUser] = useState(getCurrentUser);
   const [size, setSize] = useState(3);
@@ -46,8 +53,10 @@ function ChallengeDialog({ onClose, onSignIn }: { onClose: () => void; onSignIn:
   const [error, setError] = useState('');
   const [sound, setSound] = useState(false);
   const [pan, setPan] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [view, setView] = useState({ x: 0, y: 0, width: 600, height: 400 });
+  const [screen, setScreen] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
   const [focusCell, setFocusCell] = useState(0);
   const [recording, setRecording] = useState('');
   const [attested, setAttested] = useState(false);
@@ -58,7 +67,8 @@ function ChallengeDialog({ onClose, onSignIn }: { onClose: () => void; onSignIn:
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const signedIn = user.provider !== 'guest' && !!user.sessionToken;
   const gameSize = game?.size || size;
-  const baseCell = gameSize <= 5 ? Math.min(88, (view.width - 24) / gameSize) : 44;
+  const stageHeight = Math.min(screen.width <= 760 ? 420 : 460, Math.max(200, screen.height - (screen.width <= 760 ? 345 : 420)));
+  const baseCell = gameSize <= 5 ? Math.min(112, (view.width - 40) / gameSize, (stageHeight - 40) / gameSize) : 48;
   const cellSize = Math.max(16, baseCell * zoom);
 
   const api = useCallback(async (body?: Record<string, unknown>, selectedSize = size): Promise<Reply> => {
@@ -75,16 +85,20 @@ function ChallengeDialog({ onClose, onSignIn }: { onClose: () => void; onSignIn:
 
   useEffect(() => {
     dialog.current?.showModal();
+    const resize = () => setScreen({ width: window.innerWidth, height: window.innerHeight });
+    window.addEventListener('resize', resize);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const unsubscribe = subscribeAuth(() => setUser(getCurrentUser()));
-    return () => { unsubscribe(); document.body.style.overflow = overflow; audio.current?.close(); requestNumber.current++; };
+    return () => { unsubscribe(); window.removeEventListener('resize', resize); document.body.style.overflow = overflow; audio.current?.close(); requestNumber.current++; };
   }, []);
   useEffect(() => {
     let active = true;
     requestNumber.current++;
     setBusy(false);
-    setLoading(true); setProof(null); setError(''); setGame(null); setScore(blankScore); setClaim(undefined);
+    setLoading(true); setProof(null); setError('');
+    const owner = `${user.id}:${user.sessionToken || 'guest'}`;
+    if (restoredOwner.current !== owner) { setGame(null); setScore(blankScore); setClaim(undefined); }
     api().then(data => {
       if (!active) return;
       setProof(data.proof); setGame(data.game || null); setScore(data.scoreboard || blankScore);
@@ -140,7 +154,7 @@ function ChallengeDialog({ onClose, onSignIn }: { onClose: () => void; onSignIn:
     try {
       const data = await api({ action: 'start', size, first });
       if (request !== requestNumber.current) return;
-      accept(data); setZoom(1); setFocusCell(0); viewport.current?.scrollTo(0, 0);
+      accept(data); setZoom(1); setFocusCell(0); setPan(false); setSettingsOpen(false); viewport.current?.scrollTo(0, 0); content.current?.scrollTo(0, 0);
     } catch (err) { if (request === requestNumber.current) setError((err as Error).message); }
     finally { if (request === requestNumber.current) setBusy(false); }
   };
@@ -171,39 +185,183 @@ function ChallengeDialog({ onClose, onSignIn }: { onClose: () => void; onSignIn:
   const left = Math.max(0, Math.floor(view.x / cellSize) - 1), top = Math.max(0, Math.floor(view.y / cellSize) - 1);
   for (let row = top; row < Math.min(gameSize, Math.ceil((view.y + view.height) / cellSize) + 1); row++)
     for (let col = left; col < Math.min(gameSize, Math.ceil((view.x + view.width) / cellSize) + 1); col++) visible.push(row * gameSize + col);
-  const resultText = !game ? 'Choose your board. Take the challenge.' : busy ? 'LingoFusion is thinking…' : game.status === 'playing' ? 'Your turn' : game.status === 'draw' ? 'A perfect draw. Try again?' : game.status === 'victory' ? 'Victory — submit your recording for review.' : game.status === 'defeat' ? 'LingoFusion wins. Another round?' : 'Start a new attempt.';
-  const settingsChanged = game && (game.size !== size || game.first !== first);
+  const resultText = !game ? 'Ready when you are' : busy ? 'LingoFusion is thinking…' : game.status === 'playing' ? 'Your turn' : game.status === 'draw' ? 'A perfect draw' : game.status === 'victory' ? 'You won. Submit your recording.' : game.status === 'defeat' ? 'LingoFusion wins this round' : 'Ready for another round';
+  const settingsChanged = !!game && (game.size !== size || game.first !== first);
+  const startDisabled = busy || loading || !proof?.verified;
+  const startLabel = game ? 'New attempt' : 'Start challenge';
+  const selectSize = (value: number) => { setSize(value); setSizeInput(String(value)); };
+  const resetView = () => { setZoom(1); viewport.current?.scrollTo(0, 0); };
+  const navigateCell = (event: React.KeyboardEvent<HTMLButtonElement>, cell: number) => {
+    const row = Math.floor(cell / gameSize), col = cell % gameSize;
+    let next = cell;
+    if (event.key === 'ArrowRight') next = row * gameSize + Math.min(gameSize - 1, col + 1);
+    else if (event.key === 'ArrowLeft') next = row * gameSize + Math.max(0, col - 1);
+    else if (event.key === 'ArrowDown') next = Math.min(gameSize - 1, row + 1) * gameSize + col;
+    else if (event.key === 'ArrowUp') next = Math.max(0, row - 1) * gameSize + col;
+    else if (event.key === 'Home') next = event.ctrlKey ? 0 : row * gameSize;
+    else if (event.key === 'End') next = event.ctrlKey ? gameSize * gameSize - 1 : (row + 1) * gameSize - 1;
+    else return;
+    event.preventDefault();
+    setFocusCell(next);
+    const el = viewport.current;
+    if (!el) return;
+    const x = next % gameSize * cellSize, y = Math.floor(next / gameSize) * cellSize;
+    el.scrollTo({ left: Math.max(0, x - el.clientWidth / 2), top: Math.max(0, y - el.clientHeight / 2) });
+    requestAnimationFrame(() => el.querySelector<HTMLButtonElement>(`[data-cell="${next}"]`)?.focus({ preventScroll: true }));
+  };
+  const startButton = (mobile = false) => <button
+    type="button" className={`challenge-primary ${mobile ? '' : 'challenge-start-desktop'}`}
+    disabled={startDisabled} onClick={start}>
+    {busy ? <Loader2 size={16} className="animate-spin" /> : game ? <RotateCcw size={16} /> : <ArrowRight size={16} />}
+    {startLabel}
+  </button>;
 
-  return <dialog ref={dialog} className="challenge-dialog" aria-labelledby="challenge-title" onCancel={onClose} onClick={event => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose(); } }}>
+  return <dialog ref={dialog} className="challenge-dialog" aria-labelledby="challenge-title" aria-describedby="challenge-description" onCancel={onClose}
+    onClick={event => {
+      if (event.target !== event.currentTarget) return;
+      const rect = event.currentTarget.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
+    }}>
     <div className="challenge-shell">
-      <div className="challenge-heading"><div className="challenge-emblem"><Trophy size={22} /></div><div><p className="challenge-eyebrow">LINGOFUSION / PLAYGROUND</p><h2 id="challenge-title">The $1,000 Challenge</h2></div><button className="challenge-icon challenge-close" aria-label="Close challenge" onClick={onClose}><X size={20} /></button></div>
-      <p className="challenge-description">{CHALLENGE_DESCRIPTION}</p>
-      <div className="challenge-layout">
-        <aside className="challenge-settings">
-          <div className="challenge-control"><label htmlFor="challenge-size">Board size <strong>{size} × {size}</strong></label><input id="challenge-size" type="range" min="3" max="100" value={size} disabled={busy} onChange={event => { setSize(+event.target.value); setSizeInput(event.target.value); }} /><div className="challenge-size-row"><span>3 × 3</span><label>Custom <input aria-label="Custom board size" type="number" min="3" max="100" value={sizeInput} disabled={busy} onChange={event => { setSizeInput(event.target.value); const n = Number(event.target.value); if (Number.isInteger(n) && n >= 3 && n <= 100) setSize(n); }} onBlur={() => setSizeInput(String(size))} /></label><span>100 × 100</span></div></div>
-          <div className="challenge-control"><label htmlFor="challenge-first">Who goes first?</label><select id="challenge-first" value={first} disabled={busy} onChange={event => setFirst(event.target.value)}><option value="human">You · X</option><option value="ai">LingoFusion · O</option></select></div>
-          <div className="challenge-rule"><span>To win</span><strong>{size} in a row</strong><small>Complete a full row, column or diagonal.</small></div>
-          <button className="challenge-primary" onClick={start} disabled={busy || loading || !proof?.verified}><RotateCcw size={15} />{game ? 'New attempt' : 'Start challenge'}</button>
-          {settingsChanged && <p className="challenge-note">New settings apply to your next attempt.</p>}
-          <p className="challenge-note">Unlimited attempts. No entry fee.</p>
-          {!signedIn && <p className="challenge-note">Guest games are practice. <button className="challenge-link" onClick={onSignIn}>Sign in before starting</button> for prize eligibility.</p>}
-          <div className={`challenge-proof ${proof?.verified ? 'is-verified' : ''}`}><ShieldCheck size={17} /><div><strong>{loading ? 'Checking guarantee…' : proof?.verified ? 'Non-loss guarantee verified' : 'Prize eligibility disabled'}</strong><p>{proof?.verified ? `${proof.method} · both move orders` : 'Server verification is required before play.'}</p></div></div>
-          <details className="challenge-details"><summary>How verification works</summary><p>3×3 and 4×4 use exact Minimax policies, exhaustively checked against every possible player response. Boards from 5×5 through 100×100 use disjoint pairs covering every winning line. The AI always takes the partner cell, preventing a player from completing that line.</p><p>Perfect play guarantees LingoFusion will not lose. Moves and victories are checked on the server. A prize requires a verified victory and review of the complete, unedited recording. Credits are awarded once per approved game.</p><a href="https://www.cs.umd.edu/users/gasarch/COURSES/752/S26/BOOKS/Combgamesttt.pdf#page=65" target="_blank" rel="noreferrer">Pairing-strategy background ↗</a></details>
-        </aside>
-        <div className="challenge-play">
-          <div className="challenge-score" aria-label="Scoreboard">{[['Attempts', score.attempts], ['You', score.wins], ['LingoFusion', score.losses], ['Draws', score.draws]].map(([label, value]) => <div key={label}><strong>{value}</strong><span>{label}</span></div>)}</div>
-          <div className="challenge-status" role="status"><span className={`challenge-dot ${busy ? 'thinking' : ''}`} />{loading ? 'Connecting to the challenge server…' : resultText}{game && <span className="challenge-game-label">{game.size}×{game.size} · {game.eligible ? 'Prize eligible' : 'Practice'}</span>}</div>
-          <div className="challenge-board-viewport" ref={viewport} style={{ height: Math.min(420, Math.max(280, gameSize * cellSize + 24)), cursor: pan ? 'grab' : undefined }} onScroll={event => { const { scrollLeft: x, scrollTop: y } = event.currentTarget; setView(v => ({ ...v, x, y })); }} onPointerDown={event => { if (!pan || event.pointerType === 'touch') return; const el = event.currentTarget; drag.current = { x: event.clientX, y: event.clientY, left: el.scrollLeft, top: el.scrollTop }; el.setPointerCapture(event.pointerId); }} onPointerMove={event => { if (!drag.current) return; event.currentTarget.scrollLeft = drag.current.left - event.clientX + drag.current.x; event.currentTarget.scrollTop = drag.current.top - event.clientY + drag.current.y; }} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
-            <div className="challenge-grid" role="grid" aria-label={`${gameSize} by ${gameSize} tic-tac-toe board`} aria-rowcount={gameSize} aria-colcount={gameSize} style={{ width: gameSize * cellSize, height: gameSize * cellSize }}>
-              {visible.map(cell => { const mark = game?.board[cell] || 0; return <button key={`${game?.id || 'empty'}:${cell}`} role="gridcell" aria-rowindex={Math.floor(cell / gameSize) + 1} aria-colindex={cell % gameSize + 1} aria-label={`Row ${Math.floor(cell / gameSize) + 1}, column ${cell % gameSize + 1}: ${mark === 1 ? 'X, you' : mark === 2 ? 'O, LingoFusion' : 'empty'}`} aria-disabled={!game || busy || game.status !== 'playing' || !!mark} tabIndex={cell === focusCell || (!visible.includes(focusCell) && cell === visible[0]) ? 0 : -1} className={`challenge-cell ${mark === 1 ? 'human' : mark === 2 ? 'ai' : ''} ${game?.line.includes(cell) ? 'winning' : ''}`} style={{ width: cellSize, height: cellSize, left: cell % gameSize * cellSize, top: Math.floor(cell / gameSize) * cellSize }} onFocus={() => setFocusCell(cell)} onClick={() => void move(cell)} onKeyDown={event => { const delta: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: gameSize, ArrowUp: -gameSize }; if (delta[event.key]) { event.preventDefault(); const next = Math.max(0, Math.min(gameSize * gameSize - 1, cell + delta[event.key])); setFocusCell(next); const el = viewport.current; if (el) { const x = next % gameSize * cellSize, y = Math.floor(next / gameSize) * cellSize; el.scrollTo({ left: Math.max(0, x - el.clientWidth / 2), top: Math.max(0, y - el.clientHeight / 2) }); requestAnimationFrame(() => el.querySelector<HTMLButtonElement>(`[data-cell="${next}"]`)?.focus({ preventScroll: true })); } } }} data-cell={cell}>{mark ? <svg key={mark} className="challenge-mark" viewBox="0 0 40 40" aria-hidden="true">{mark === 1 ? <path d="M11 11 29 29 M29 11 11 29" /> : <circle cx="20" cy="20" r="12" />}</svg> : <span className="challenge-empty" />}</button>; })}
+      <header className="challenge-header">
+        <div className="challenge-heading">
+          <div className="challenge-emblem"><Trophy size={22} strokeWidth={1.6} /></div>
+          <div>
+            <p className="challenge-eyebrow">THE LINGOFUSION CHALLENGE</p>
+            <h2 id="challenge-title">Your move. <span>$1,000 in credits.</span></h2>
+          </div>
+          <button type="button" className="challenge-icon challenge-close" aria-label="Close challenge" onClick={onClose}><X size={20} /></button>
+        </div>
+        <p id="challenge-description" className="challenge-description">{CHALLENGE_DESCRIPTION}</p>
+      </header>
+
+      <div className="challenge-body" ref={content}>
+        <div className="challenge-layout">
+          <aside className="challenge-settings" data-expanded={settingsOpen}>
+            <button type="button" className="challenge-settings-toggle" aria-expanded={settingsOpen} aria-controls="challenge-settings-content" onClick={() => setSettingsOpen(v => !v)}>
+              <span><strong>Game settings</strong><small>{size} × {size} · {first === 'human' ? 'You go first' : 'LingoFusion goes first'}</small></span>
+              <ChevronDown size={18} />
+            </button>
+            <div id="challenge-settings-content" className="challenge-settings-content">
+              <div className="challenge-section-heading"><span>Match setup</span><span className="challenge-free-badge">Free to play</span></div>
+              <div className="challenge-control">
+                <label htmlFor="challenge-size">Board size <strong>{size} × {size}</strong></label>
+                <div className="challenge-presets" role="group" aria-label="Board size presets">
+                  {[3, 4, 5, 10].map(n => <button type="button" key={n} aria-pressed={size === n} disabled={busy} onClick={() => selectSize(n)}>{n}×{n}</button>)}
+                </div>
+                <div className="challenge-range-row">
+                  <input id="challenge-size" type="range" min="3" max="100" value={size} disabled={busy} onChange={event => selectSize(+event.target.value)} />
+                  <input aria-label="Custom board size" type="number" min="3" max="100" value={sizeInput} disabled={busy}
+                    onChange={event => { setSizeInput(event.target.value); const n = Number(event.target.value); if (Number.isInteger(n) && n >= 3 && n <= 100) setSize(n); }}
+                    onBlur={() => setSizeInput(String(size))} />
+                </div>
+                <div className="challenge-range-labels"><span>3 × 3</span><span>Up to 100 × 100</span></div>
+              </div>
+              <fieldset className="challenge-control challenge-first">
+                <legend>Who goes first?</legend>
+                <div className="challenge-first-options">
+                  <button type="button" aria-pressed={first === 'human'} disabled={busy} onClick={() => setFirst('human')}><Mark mark={1} /><span>You first</span></button>
+                  <button type="button" aria-pressed={first === 'ai'} disabled={busy} onClick={() => setFirst('ai')}><Mark mark={2} /><span>AI first</span></button>
+                </div>
+              </fieldset>
+              <div className="challenge-rule"><span>Winning streak</span><strong>{size} in a row</strong><p>A complete row, column or diagonal.</p></div>
+              {startButton()}
+              <p className="challenge-settings-note">{settingsChanged ? 'New settings apply to your next attempt.' : 'Unlimited attempts. No entry fee.'}</p>
+            </div>
+            <div className="challenge-entry-note">
+              <div className="challenge-entry-icon"><Trophy size={16} /></div>
+              <div><strong>{signedIn ? 'You’re ready to compete' : 'Just exploring? Play as a guest.'}</strong>
+                <p>{signedIn ? 'Record your complete game before the first move to claim a verified victory.' : <>Guest games are practice. <button type="button" className="challenge-link" onClick={onSignIn}>Sign in</button> before starting to compete for credits.</>}</p>
+              </div>
+            </div>
+          </aside>
+
+          <section className="challenge-play" aria-label="Tic-tac-toe game">
+            <div className="challenge-match-heading">
+              <div className="challenge-status" role="status"><span className={`challenge-dot ${busy || loading ? 'thinking' : ''}`} />
+                <div><strong>{loading ? 'Checking the challenge…' : resultText}</strong><span>{game ? `${game.size}×${game.size} board · ${game.size} in a row to win` : `${size}×${size} board · Choose your settings and begin`}</span></div>
+              </div>
+              {signedIn
+                ? <span className="challenge-game-label">{game?.eligible ? <><ShieldCheck size={12} /> Prize eligible</> : game ? 'Practice mode' : 'Ready to compete'}</span>
+                : <button type="button" className="challenge-game-label challenge-sign-in" aria-label="Sign in for prize eligibility" onClick={onSignIn}>Guest · Sign in <ArrowRight size={10} /></button>}
+            </div>
+            <div className="challenge-arena">
+              <div className="challenge-players"><span><span className="challenge-player-mark"><Mark mark={1} /></span>You</span><span className="challenge-versus">VS</span><span>LingoFusion<span className="challenge-player-mark ai"><Mark mark={2} /></span></span></div>
+              <div className={`challenge-board-viewport ${pan ? 'is-panning' : ''}`} ref={viewport}
+                style={{ height: Math.min(stageHeight, Math.max(Math.min(280, stageHeight), gameSize * cellSize + 40)) }}
+                onScroll={event => { const { scrollLeft: x, scrollTop: y } = event.currentTarget; setView(v => ({ ...v, x, y })); }}
+                onPointerDown={event => {
+                  if (!pan || event.pointerType === 'touch') return;
+                  const el = event.currentTarget;
+                  drag.current = { x: event.clientX, y: event.clientY, left: el.scrollLeft, top: el.scrollTop };
+                  el.setPointerCapture(event.pointerId);
+                }}
+                onPointerMove={event => {
+                  if (!drag.current) return;
+                  event.currentTarget.scrollLeft = drag.current.left - event.clientX + drag.current.x;
+                  event.currentTarget.scrollTop = drag.current.top - event.clientY + drag.current.y;
+                }}
+                onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
+                <div className="challenge-grid" role="grid" aria-label={`${gameSize} by ${gameSize} tic-tac-toe board`} aria-rowcount={gameSize} aria-colcount={gameSize}
+                  style={{ width: gameSize * cellSize, height: gameSize * cellSize }}>
+                  {visible.map(cell => {
+                    const mark = game?.board[cell] || 0;
+                    return <button key={`${game?.id || 'empty'}:${cell}`} type="button" role="gridcell"
+                      aria-rowindex={Math.floor(cell / gameSize) + 1} aria-colindex={cell % gameSize + 1}
+                      aria-label={`Row ${Math.floor(cell / gameSize) + 1}, column ${cell % gameSize + 1}: ${mark === 1 ? 'X, you' : mark === 2 ? 'O, LingoFusion' : 'empty'}`}
+                      aria-disabled={!game || busy || loading || game.status !== 'playing' || !!mark}
+                      tabIndex={cell === focusCell || (!visible.includes(focusCell) && cell === visible[0]) ? 0 : -1}
+                      className={`challenge-cell ${mark === 1 ? 'human' : mark === 2 ? 'ai' : ''} ${game?.line.includes(cell) ? 'winning' : ''}`}
+                      style={{ width: cellSize, height: cellSize, left: cell % gameSize * cellSize, top: Math.floor(cell / gameSize) * cellSize }}
+                      onFocus={() => setFocusCell(cell)} onClick={() => void move(cell)} onKeyDown={event => navigateCell(event, cell)} data-cell={cell}>
+                      {mark ? <Mark mark={mark} /> : <span className="challenge-empty" />}
+                    </button>;
+                  })}
+                </div>
+              </div>
+              <div className="challenge-toolbar">
+                <div className="challenge-zoom-controls" role="group" aria-label="Board navigation">
+                  <button type="button" className="challenge-icon" aria-label="Zoom out" disabled={zoom <= 0.35} onClick={() => setZoom(v => Math.max(0.35, v / 1.25))}><ZoomOut size={17} /></button>
+                  <button type="button" className="challenge-zoom" aria-label="Reset board view" title="Reset board view" onClick={resetView}>{Math.round(zoom * 100)}%</button>
+                  <button type="button" className="challenge-icon" aria-label="Zoom in" disabled={zoom >= 2.5} onClick={() => setZoom(v => Math.min(2.5, v * 1.25))}><ZoomIn size={17} /></button>
+                  <span className="challenge-tool-divider" />
+                  <button type="button" className="challenge-icon" aria-label="Drag to pan" aria-pressed={pan} onClick={() => setPan(v => !v)}><Hand size={17} /></button>
+                </div>
+                <button type="button" className="challenge-icon" aria-label={sound ? 'Mute sound' : 'Enable sound'} aria-pressed={sound} onClick={() => setSound(v => !v)}>{sound ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
+              </div>
+            </div>
+            <div className="challenge-score" aria-label="Scoreboard">
+              {[['Attempts', score.attempts], ['Your wins', score.wins], ['AI wins', score.losses], ['Draws', score.draws]].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}
+            </div>
+            <p className="challenge-board-help"><Move size={12} /><span>{gameSize > 5
+              ? `Rows ${Math.floor(view.y / cellSize) + 1}–${Math.min(gameSize, Math.ceil((view.y + view.height) / cellSize))} · Columns ${Math.floor(view.x / cellSize) + 1}–${Math.min(gameSize, Math.ceil((view.x + view.width) / cellSize))}`
+              : 'Swipe or scroll to explore large boards.'} <span className="challenge-keyboard-help">Arrow keys to move between cells.</span></span></p>
+            {error && <div className="challenge-error" role="alert">{error} <button type="button" onClick={() => { setError(''); setLoading(true); api().then(accept).catch(err => setError(err.message)).finally(() => setLoading(false)); }}>Refresh game</button></div>}
+            {game?.status === 'victory' && game.eligible && <form className="challenge-claim" onSubmit={event => { event.preventDefault(); void submitClaim(); }}>
+              <h3><Trophy size={17} /> Claim $1,000 in API credits</h3>
+              <p>Submit a shareable recording link. Credits are issued after server replay and recording review.</p>
+              <label>Unedited recording URL<input type="url" required pattern="https://.*" placeholder="https://…" value={recording} onChange={event => setRecording(event.target.value)} /></label>
+              <label className="challenge-attestation"><input type="checkbox" required checked={attested} onChange={event => setAttested(event.target.checked)} />The complete, unedited recording includes screen capture, facecam and handcam from before the first move through victory.</label>
+              <button className="challenge-primary" disabled={busy || !!claim}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}{claim ? 'Submitted for recording review' : 'Submit claim'}</button>
+              {claim && <p role="status">Claim reference: {claim.id}. Status: pending recording review.</p>}
+            </form>}
+          </section>
+        </div>
+        <footer className="challenge-assurance">
+          <div className={`challenge-proof ${proof?.verified ? 'is-verified' : ''}`}><ShieldCheck size={17} />
+            <div><strong>{loading ? 'Checking guarantee…' : proof?.verified ? 'Non-loss guarantee verified' : 'Prize eligibility disabled'}</strong>
+              <span>{proof?.verified ? `${proof.method} · both move orders` : 'Server verification is required before play.'}</span>
             </div>
           </div>
-          <div className="challenge-toolbar"><div><button className="challenge-icon" aria-label="Zoom out" disabled={zoom <= 0.35} onClick={() => setZoom(v => Math.max(0.35, v / 1.25))}><ZoomOut size={17} /></button><button className="challenge-zoom" title="Reset zoom" onClick={() => { setZoom(1); viewport.current?.scrollTo(0, 0); }}>{Math.round(zoom * 100)}%</button><button className="challenge-icon" aria-label="Zoom in" disabled={zoom >= 2.5} onClick={() => setZoom(v => Math.min(2.5, v * 1.25))}><ZoomIn size={17} /></button><button className="challenge-icon" aria-label="Drag to pan" aria-pressed={pan} onClick={() => setPan(v => !v)}><Hand size={17} /></button></div><button className="challenge-icon" aria-label={sound ? 'Mute sound' : 'Enable sound'} aria-pressed={sound} onClick={() => setSound(v => !v)}>{sound ? <Volume2 size={17} /> : <VolumeX size={17} />}</button></div>
-          <p className="challenge-board-help">You are <b>×</b> · LingoFusion is <b>○</b>. Scroll or use the hand tool to pan. Arrow keys navigate cells.</p>
-          {error && <div className="challenge-error" role="alert">{error} <button onClick={() => { setError(''); setLoading(true); api().then(accept).catch(err => setError(err.message)).finally(() => setLoading(false)); }}>Refresh game</button></div>}
-          {game?.status === 'victory' && game.eligible && <form className="challenge-claim" onSubmit={event => { event.preventDefault(); void submitClaim(); }}><h3><Trophy size={17} /> Claim $1,000 in API credits</h3><p>Submit a shareable recording link. Credits are issued after server replay and recording review.</p><label>Unedited recording URL<input type="url" required pattern="https://.*" placeholder="https://…" value={recording} onChange={event => setRecording(event.target.value)} /></label><label className="challenge-attestation"><input type="checkbox" required checked={attested} onChange={event => setAttested(event.target.checked)} />The complete, unedited recording includes screen capture, facecam and handcam from before the first move through victory.</label><button className="challenge-primary" disabled={busy || !!claim}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}{claim ? 'Submitted for recording review' : 'Submit claim'}</button>{claim && <p role="status">Claim reference: {claim.id}. Status: pending recording review.</p>}</form>}
-        </div>
+          <details className="challenge-details"><summary>Rules & verification <ChevronDown size={14} /></summary>
+            <div><p>Win by completing a full row, column or diagonal. Your winning streak must equal the board size.</p>
+              <p>3×3 and 4×4 use exact Minimax policies, exhaustively checked against every possible player response. Boards from 5×5 through 100×100 use disjoint pairs covering every winning line. The AI takes the partner cell, preventing a player from completing that line.</p>
+              <p>Perfect play guarantees LingoFusion will not lose. Moves and victories are checked on the server. A prize requires a verified victory and review of the complete, unedited recording. Credits are awarded once per approved game.</p>
+              <a href="https://www.cs.umd.edu/users/gasarch/COURSES/752/S26/BOOKS/Combgamesttt.pdf#page=65" target="_blank" rel="noreferrer">Pairing-strategy background ↗</a></div>
+          </details>
+        </footer>
       </div>
+      <div className="challenge-mobile-action"><div><strong>{size} in a row</strong><span>{settingsChanged ? 'Updated for your next game' : 'Unlimited attempts · Free to play'}</span></div>{startButton(true)}</div>
     </div>
   </dialog>;
 }
