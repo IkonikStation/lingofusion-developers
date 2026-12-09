@@ -25,7 +25,6 @@ export type TextModel = {
 export type TextModelPresentation = {
   image: string;
   imageScale?: number;
-  imageClipPath?: string;
   imageFit?: "cover" | "contain";
   capability: string;
   bestFor: string;
@@ -106,12 +105,16 @@ export const webSearchPricing = [
 
 export const textModelPresentations: Record<string, TextModelPresentation> = {
   [AUTO_TRANSLATION_NAME]: {
-    image: "/assets/models/lingofusion-auto.jpg",
-    imageScale: 1.66,
-    imageClipPath: "inset(19.1% 20.7% 21.8% 20.7% round 13.4%)",
+    image: "/assets/models/lingofusion-auto.png",
+    imageScale: 1.24,
     capability: AUTO_TRANSLATION_SUMMARY,
     bestFor: "Translation workloads that vary in difficulty, context, language pair, or terminology.",
-    features: ["Developer API only", "Text translation", "Selected-model billing"],
+    features: [
+      "Automatic model selection per request",
+      "Routes across Spark, Lite, LingoFusion, Pro, and Ultra",
+      "Billed at the selected model's rates with no surcharge",
+      "Optional context, glossary, and accuracy hints",
+    ],
   },
   "LingoFusion Native Air": {
     image: "/assets/models/lingofusion-native-1-7b.png",
@@ -307,7 +310,6 @@ export const sidebarSections = [
     title: "Core concepts",
     items: [
       "Text generation",
-      AUTO_TRANSLATION_NAME,
       "Speech generation",
       "Music",
       "PDF text extraction",
@@ -327,6 +329,7 @@ export const sidebarSections = [
 export const navMenus = {
   API: ["Overview", "Quickstart", "Models", "API Prices", "Subscription Prices"],
   Models: [
+    AUTO_TRANSLATION_NAME,
     "LingoFusion Ultra",
     "LingoFusion Pro",
     "ExplainFusion",
@@ -342,7 +345,7 @@ export const navMenus = {
     "PDF text extraction",
     "PDF editing and translation",
   ],
-  Docs: ["Text generation", AUTO_TRANSLATION_NAME, "Speech generation", "Image translation", "Dubbing", "Transcription"],
+  Docs: ["Text generation", "Speech generation", "Image translation", "Dubbing", "Transcription"],
   Resources: ["Changelog", "Support", "Status"],
 };
 

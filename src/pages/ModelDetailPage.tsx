@@ -18,7 +18,13 @@ import { useState } from "react";
 import { formatCurrencyAmount } from "../data/currency";
 import { nativeLocalModels } from "../data/nativeLocal";
 import { modelPriceTone } from "../data/priceTone";
-import { textModelPresentations } from "../data/pricing";
+import {
+  AUTO_TRANSLATION_BILLING,
+  AUTO_TRANSLATION_CANDIDATES,
+  AUTO_TRANSLATION_ID,
+  AUTO_TRANSLATION_NAME,
+  textModelPresentations,
+} from "../data/pricing";
 import type { TextPricingMode } from "../data/pricing";
 import { usePromotion } from "../data/promotion";
 import type { EffectiveTextModel } from "../data/promotion";
@@ -41,6 +47,21 @@ export type ModelProfileSpec = {
 };
 
 export const modelProfileSpecs: Record<string, ModelProfileSpec> = {
+  [AUTO_TRANSLATION_NAME]: {
+    reasoning: "Adaptive",
+    reasoningLevel: 4,
+    speed: "Adaptive",
+    speedLevel: 3,
+    contextWindow: "400K – 1.05M",
+    maxOutput: "128K – 384K",
+    quality: "Task-Matched",
+    description: `LingoFusion Auto evaluates each translation request for linguistic complexity, ambiguity, context, language pair, terminology, and accuracy requirements, then automatically routes it to the lightest suitable model from ${AUTO_TRANSLATION_CANDIDATES.join(", ")}. You pay only the selected model's standard token rates with no routing surcharge.`,
+    limitations: [
+      "Returns JSON at Standard speed (streaming, Batch, Fast, and Ultrafast are not supported)",
+      "Web lookup and model-specific overrides are not supported",
+      "Use a fixed model if you need the exact same model or token rate for every request",
+    ],
+  },
   "LingoFusion Native Air": {
     reasoning: "Minimal",
     reasoningLevel: 1,
@@ -182,15 +203,17 @@ export function ModelDetailPage({
   const [comparisonMetric, setComparisonMetric] = useState<"input" | "output">("input");
   const [copied, setCopied] = useState<"model" | "request" | null>(null);
 
-  if (!defaultModel || !presentation || !profile) return null;
+  const isAutoModel = modelName === AUTO_TRANSLATION_NAME;
+
+  if ((!defaultModel && !isAutoModel) || !presentation || !profile) return null;
 
   const price = (value: number) => formatCurrencyAmount(value, "USD", 1, true);
-  const apiModelId = modelSlug(modelName);
-  const isLocalModel = Boolean(defaultModel.local);
+  const apiModelId = isAutoModel ? AUTO_TRANSLATION_ID : modelSlug(modelName);
+  const isLocalModel = Boolean(defaultModel?.local);
   const hasBatchPricing = Boolean(batchModel);
   const localModel = isLocalModel ? nativeLocalModels[modelName as keyof typeof nativeLocalModels] : null;
   const ultrafastModel = getEffectiveTextModels("ultrafast").find((model) => model.model === modelName);
-  const activePrice: EffectiveTextModel =
+  const activePrice: EffectiveTextModel | undefined =
     pricingMode === "fast" && fastModel
       ? fastModel
       : pricingMode === "ultrafast" && ultrafastModel
@@ -198,13 +221,29 @@ export function ModelDetailPage({
       : pricingMode === "batch" && hasBatchPricing
       ? batchModel!
       : defaultModel;
-  const comparisonModels = getEffectiveTextModels(pricingMode);
+  const comparisonModels = isAutoModel
+    ? getEffectiveTextModels("instant").filter((model) =>
+        (AUTO_TRANSLATION_CANDIDATES as readonly string[]).includes(model.model),
+      )
+    : getEffectiveTextModels(pricingMode);
   const comparisonMax = Math.max(
     ...comparisonModels.map((model) => model[comparisonMetric === "input" ? "inputUsd" : "outputUsd"]),
   );
 
-  const requestSnippet =
-    modelName === "LingoFusion Decisions"
+  const requestSnippet = isAutoModel
+    ? `curl https://api.lingofusion.dev/v1/translate \\
+  -H "Authorization: Bearer $LINGOFUSION_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -H "Idempotency-Key: translate-001" \\
+  -d '{
+    "model": "${AUTO_TRANSLATION_ID}",
+    "input": "I went to the bank.",
+    "from_language": "en",
+    "to_language": "fr",
+    "context": "The speaker is describing the edge of a river.",
+    "stream": false
+  }'`
+    : modelName === "LingoFusion Decisions"
       ? `curl https://api.lingofusion.ai/v1/decisions \\
   -H "Authorization: Bearer $LINGOFUSION_API_KEY" \\
   -H "Content-Type: application/json" \\
@@ -352,6 +391,8 @@ export function ModelDetailPage({
             <div className={`mt-2 font-sans tabular-nums text-base font-bold ${modelPriceTone(modelName)}`}>
               {isLocalModel ? (
                 "Free (Local)"
+              ) : isAutoModel || !activePrice ? (
+                "Selected model"
               ) : activePrice.promotion ? (
                 <div className="flex flex-col items-center gap-1">
                   <div className="flex flex-wrap items-baseline justify-center gap-1.5">
@@ -373,7 +414,7 @@ export function ModelDetailPage({
                 `${price(activePrice.inputUsd)} / ${price(activePrice.outputUsd)}`
               )}
             </div>
-            <p className="mt-1 text-[11px] text-neutral-500">Per 1M In / Out</p>
+            <p className="mt-1 text-[11px] text-neutral-500">{isAutoModel ? "No routing surcharge" : "Per 1M In / Out"}</p>
           </div>
           <div className="bg-white p-5 text-center dark:bg-[#0e0e11]">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Context Window</p>
@@ -436,8 +477,27 @@ export function ModelDetailPage({
             </div>
           ) : (
             <>
-              <p className="mb-4 text-xs leading-5 text-neutral-500">{"Total input is billed at the displayed input rate. Output includes reasoning tokens. There is no additional service fee. Playground shows the maximum price before translation; some processing modes may be unavailable."}</p>
-              {activePrice.promotion ? (
+              <p className="mb-4 text-xs leading-5 text-neutral-500">
+                {isAutoModel
+                  ? `${AUTO_TRANSLATION_BILLING} Input and output tokens from the translation are billed at the selected model's rates; routing analysis is not billed. Inspect selected_model and usage in the JSON response.`
+                  : "Total input is billed at the displayed input rate. Output includes reasoning tokens. There is no additional service fee. Playground shows the maximum price before translation; some processing modes may be unavailable."}
+              </p>
+              {isAutoModel || !activePrice ? (
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-xl border border-neutral-200/80 bg-neutral-50/80 p-4 dark:border-white/[0.08] dark:bg-white/[0.03]">
+                    <p className="text-xs text-neutral-500">Input / 1M</p>
+                    <p className="mt-1 font-sans text-base font-bold text-neutral-950 dark:text-white">Selected model rate</p>
+                  </div>
+                  <div className="rounded-xl border border-neutral-200/80 bg-neutral-50/80 p-4 dark:border-white/[0.08] dark:bg-white/[0.03]">
+                    <p className="text-xs text-neutral-500">Output / 1M</p>
+                    <p className="mt-1 font-sans text-base font-bold text-neutral-950 dark:text-white">Selected model rate</p>
+                  </div>
+                  <div className="rounded-xl border border-neutral-200/80 bg-neutral-50/80 p-4 dark:border-white/[0.08] dark:bg-white/[0.03]">
+                    <p className="text-xs text-neutral-500">Processing Mode</p>
+                    <p className="mt-1 text-sm font-semibold text-neutral-950 dark:text-white">Standard</p>
+                  </div>
+                </div>
+              ) : activePrice.promotion ? (
                 <BlackFridaySpotlightCard
                   modelName={modelName}
                   promotion={activePrice.promotion}
@@ -461,7 +521,9 @@ export function ModelDetailPage({
               )}
 
               <div className="mt-8 flex items-center justify-between gap-4">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500">Relative Price Index</h3>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                  {isAutoModel ? "Eligible Routing Models" : "Relative Price Index"}
+                </h3>
                 <div role="group" aria-label="Comparison metric" className="inline-flex rounded-lg border border-neutral-200/80 bg-neutral-100/60 p-0.5 dark:border-white/10 dark:bg-white/[0.05]">
                   {(["input", "output"] as const).map((metric) => (
                     <button

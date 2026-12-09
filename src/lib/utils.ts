@@ -1,4 +1,4 @@
-import { sidebarSections, textModels } from "../data/pricing";
+import { AUTO_TRANSLATION_NAME, sidebarSections, textModels } from "../data/pricing";
 
 export function clampNumber(value: number, min: number, max: number) {
   if (!Number.isFinite(value)) {
@@ -39,7 +39,9 @@ export function withBasePath(pathname: string) {
 
 export function modelNameFromPath(pathname: string) {
   const slug = stripBasePath(pathname).match(/^\/models\/([^/]+)\/?$/)?.[1];
-  return slug ? textModels.find((model) => modelSlug(model.model) === slug)?.model : undefined;
+  if (!slug) return undefined;
+  if (slug === modelSlug(AUTO_TRANSLATION_NAME)) return AUTO_TRANSLATION_NAME;
+  return textModels.find((model) => modelSlug(model.model) === slug)?.model;
 }
 
 export function pageFromPath(pathname: string) {
@@ -53,7 +55,10 @@ export function pageFromPath(pathname: string) {
   if (normalized === "/teams") return "Teams";
   if (normalized === "/contact-sales") return "Contact Sales";
   const documentationSlug = normalized.match(/^\/docs\/([^/]+)$/)?.[1];
-  if (documentationSlug) return documentationPages.find((page) => modelSlug(page) === documentationSlug) ?? "Overview";
+  if (documentationSlug) {
+    if (documentationSlug === modelSlug(AUTO_TRANSLATION_NAME)) return AUTO_TRANSLATION_NAME;
+    return documentationPages.find((page) => modelSlug(page) === documentationSlug) ?? "Overview";
+  }
   return modelNameFromPath(pathname) ?? "Pricing";
 }
 

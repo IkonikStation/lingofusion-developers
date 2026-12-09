@@ -41,6 +41,7 @@ const routes = [
   "docs/status",
   "docs/quickstart",
   "docs/overview",
+  "models/lingofusion-auto",
   "models/lingofusion",
   "models/lingofusion-nano",
   "models/lingofusion-lite",

@@ -157,7 +157,7 @@ export function ModelThumb({
         src={`${import.meta.env.BASE_URL}${(presentation?.image ?? "/assets/models/lingofusion-v4.png").replace(/^\/+/, "")}`}
         alt=""
         className="h-full w-full object-contain pointer-events-none drop-shadow-xs"
-        style={{ transform: `scale(${imageScale})`, clipPath: presentation?.imageClipPath }}
+        style={{ transform: `scale(${imageScale})` }}
       />
     </span>
   );

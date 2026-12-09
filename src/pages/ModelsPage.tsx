@@ -89,7 +89,7 @@ export function ModelsPage({
         <div className="models-catalog">
           <div className="models-catalog-labels" aria-hidden="true"><span>Model</span><span>Context</span><span>Input / 1M</span><span>Output / 1M</span><span /></div>
           {showAuto && (
-            <a href={withBasePath("/docs/lingofusion-auto")} className="models-catalog-row" onClick={(event) => {
+            <a href={withBasePath(`/models/${modelSlug(AUTO_TRANSLATION_NAME)}`)} className="models-catalog-row" onClick={(event) => {
               if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
               event.preventDefault();
               onOpenModel(AUTO_TRANSLATION_NAME);
@@ -97,11 +97,11 @@ export function ModelsPage({
               <div className="flex min-w-0 items-center gap-3.5">
                 <ModelIcon presentation={textModelPresentations[AUTO_TRANSLATION_NAME]} size="catalog" />
                 <div className="min-w-0">
-                  <h3 className="flex flex-wrap items-center gap-2"><span>{AUTO_TRANSLATION_NAME}</span><span className="models-local-label">API only</span></h3>
+                  <h3 className="flex flex-wrap items-center gap-2"><span>{AUTO_TRANSLATION_NAME}</span></h3>
                   <p>{AUTO_TRANSLATION_SUMMARY}</p>
                 </div>
               </div>
-              <span className="models-spec"><small>Context</small>Varies by model</span>
+              <span className="models-spec"><small>Context</small>400K–1.05M</span>
               <span className="models-spec"><small>Input / 1M</small>Selected rate</span>
               <span className="models-spec"><small>Output / 1M</small>Selected rate</span>
               <ArrowRight className="models-row-arrow" size={18} />

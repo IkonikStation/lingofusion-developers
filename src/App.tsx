@@ -11,6 +11,8 @@ import type { AuthUser } from "./data/auth";
 import { getCurrentUser, signOut, subscribeAuth } from "./data/auth";
 import { createContentTranslator, createTranslator, getLanguage } from "./data/i18n";
 import {
+  AUTO_TRANSLATION_ID,
+  AUTO_TRANSLATION_NAME,
   dubbingModels,
   imageModels,
   latestModels,
@@ -165,7 +167,7 @@ export default function App() {
         ? "/contact-sales"
         : documentationPages.includes(nextPage)
         ? `/docs/${modelSlug(nextPage)}`
-        : textModels.some((model) => model.model === nextPage)
+        : nextPage === AUTO_TRANSLATION_NAME || textModels.some((model) => model.model === nextPage)
         ? `/models/${modelSlug(nextPage)}`
         : "/";
 
@@ -419,7 +421,7 @@ export default function App() {
                   <TeamsPage onNavigate={navigate} />
                 ) : activePage === "Contact Sales" ? (
                   <ContactSalesPage onNavigate={navigate} />
-                ) : textModels.some((model) => model.model === activePage) ? (
+                ) : activePage === AUTO_TRANSLATION_NAME || textModels.some((model) => model.model === activePage) ? (
                   <ModelDetailPage
                     modelName={activePage}
                     onBack={() => navigate("Models")}
@@ -430,7 +432,7 @@ export default function App() {
                         120,
                       );
                     }}
-                    onOpenPlayground={() => navigate("Playground", { model: activePage })}
+                    onOpenPlayground={() => navigate("Playground", { model: activePage === AUTO_TRANSLATION_NAME ? AUTO_TRANSLATION_ID : activePage })}
                   />
                 ) : isCapabilityGuide(activePage) ? (
                   <CapabilityDocsPage key={activePage} page={activePage} onNavigate={navigate} />
