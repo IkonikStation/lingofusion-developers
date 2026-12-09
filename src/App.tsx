@@ -6,7 +6,7 @@ import { DashboardModal } from "./components/DashboardModal";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Header } from "./components/Header";
 import { Sidebar } from "./components/Sidebar";
-import { SubscriptionPage } from "./components/SubscriptionPage";
+import { AppSubscriptionGuide } from "./components/AppSubscriptionGuide";
 import type { AuthUser } from "./data/auth";
 import { getCurrentUser, signOut, subscribeAuth } from "./data/auth";
 import { createContentTranslator, createTranslator, getLanguage } from "./data/i18n";
@@ -21,7 +21,6 @@ import {
   transcriptionModels,
   ttsModels,
 } from "./data/pricing";
-import type { ProVariantKey } from "./data/subscriptions";
 import {
   documentationPages,
   modelSlug,
@@ -39,7 +38,6 @@ import { ModelsPage } from "./pages/ModelsPage";
 import { PlaygroundPage } from "./pages/PlaygroundPage";
 import { PricingPage } from "./pages/PricingPage";
 import { TeamsPage } from "./pages/TeamsPage";
-import { UltraBuilderPage } from "./pages/UltraBuilderPage";
 
 const searchItems = Array.from(
   new Set([
@@ -83,9 +81,6 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<AuthUser>(() => getCurrentUser());
   const [unlimitedBalance, setUnlimitedBalance] = useState(false);
   const [balanceUsd, setBalanceUsd] = useState<number>(0.0);
-  const [proVariantKey, setProVariantKey] = useState<ProVariantKey>(() =>
-    ["750k", "1m"].includes(window.localStorage.getItem("lingofusion-pro-variant") ?? "") ? "750k" : "350k",
-  );
   const [toast, setToast] = useState<string | null>(null);
   const scrollProgressRef = useRef<HTMLSpanElement>(null);
   const t = useMemo(() => createTranslator(language), [language]);
@@ -195,11 +190,6 @@ export default function App() {
   const notify = (message: string) => {
     setToast(message);
     window.setTimeout(() => setToast(null), 2200);
-  };
-
-  const selectProVariant = (variant: ProVariantKey) => {
-    setProVariantKey(variant);
-    window.localStorage.setItem("lingofusion-pro-variant", variant);
   };
 
   const copySnippet = async () => {
@@ -399,26 +389,7 @@ export default function App() {
             />
           </div>
           {isSubscriptionPage ? (
-            <SubscriptionPage
-              onApiPrices={() => navigate("API Prices")}
-              onSelectPlan={(planId, billingInterval, customParams) =>
-                navigate("Checkout", { plan: planId, billing: billingInterval, ...customParams })
-              }
-              onBuildTeam={(billingInterval) => navigate("Teams", { billing: billingInterval })}
-              onContactSales={(seatCount, seatPlanId, billingInterval, customMessage) =>
-                navigate("Contact Sales", {
-                  seats: seatCount,
-                  plan: seatPlanId,
-                  billing: billingInterval,
-                  ...(customMessage ? { message: customMessage } : {}),
-                })
-              }
-              onConfigureUltra={(billingInterval) =>
-                navigate("Ultra Builder", { billing: billingInterval })
-              }
-              proVariantKey={proVariantKey}
-              onProVariantChange={selectProVariant}
-            />
+            <AppSubscriptionGuide onApiPrices={() => navigate("API Prices")} />
           ) : (
             <div
               className={`mx-auto grid max-w-7xl gap-10 ${
@@ -429,9 +400,7 @@ export default function App() {
                 {activePage === "Pricing" ? (
                   <PricingPage t={t} onDashboard={() => setDashboardOpen(true)} onOpenModel={navigate} />
                 ) : activePage === "Ultra Builder" ? (
-                  <ErrorBoundary fallbackTitle="Ultra Plan Builder" onReset={() => navigate("Ultra Builder")}>
-                    <UltraBuilderPage onNavigate={navigate} />
-                  </ErrorBoundary>
+                  <AppSubscriptionGuide onApiPrices={() => navigate("API Prices")} initialModel="ultra" initialBilling={new URLSearchParams(window.location.search).get("billing") === "yearly" ? "yearly" : "monthly"} />
                 ) : activePage === "Models" ? (
                   <ModelsPage onOpenModel={navigate} />
                 ) : activePage === "Playground" ? (

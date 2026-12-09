@@ -1,0 +1,120 @@
+{
+  "version": "app-priced-2026-11-17-v8",
+  "yearlyDiscountPercent": 15,
+  "enterpriseMonthlyCents": 500000,
+  "freeFeatures": [
+    {
+      "key": "text",
+      "name": "Text translation",
+      "unit": "characters",
+      "monthly_limit": 300000,
+      "unlimited": false
+    },
+    {
+      "key": "live_dictation_minutes",
+      "name": "Live dictation",
+      "unit": "minutes",
+      "monthly_limit": 5,
+      "unlimited": false
+    },
+    {
+      "key": "image_translations",
+      "name": "Image translations",
+      "unit": "translations",
+      "monthly_limit": 5,
+      "unlimited": false
+    }
+  ],
+  "packages": [
+    {
+      "key": "free",
+      "name": "Free model",
+      "monthly_cents": 0
+    },
+    {
+      "key": "pro",
+      "name": "LingoFusion Pro",
+      "monthly_cents": 200
+    },
+    {
+      "key": "ultra",
+      "name": "LingoFusion Ultra",
+      "monthly_cents": 1000
+    }
+  ],
+  "features": [
+    {
+      "key": "text",
+      "name": "Text translation",
+      "unit": "characters",
+      "min": 0,
+      "max": 10000000,
+      "default": 0,
+      "micros_per_unit": 9,
+      "micros_by_model": {
+        "free": 9,
+        "pro": 34,
+        "ultra": 202
+      }
+    },
+    {
+      "key": "tts",
+      "name": "Voice synthesis",
+      "unit": "characters",
+      "min": 0,
+      "max": 10000000,
+      "default": 0,
+      "micros_per_unit": 253
+    },
+    {
+      "key": "live_dictation_minutes",
+      "name": "Live dictation",
+      "unit": "minutes",
+      "min": 0,
+      "max": 500,
+      "default": 0,
+      "micros_per_unit": 50421
+    },
+    {
+      "key": "transcription_minutes",
+      "name": "File transcription",
+      "unit": "minutes",
+      "min": 0,
+      "max": 6000,
+      "default": 0,
+      "micros_per_unit": 16807
+    },
+    {
+      "key": "image_translations",
+      "name": "Image translation",
+      "unit": "credits",
+      "min": 0,
+      "max": 1000000,
+      "default": 0,
+      "micros_per_unit": 1681
+    },
+    {
+      "key": "web_lookups",
+      "name": "Web lookups",
+      "unit": "searches",
+      "min": 0,
+      "max": 250,
+      "default": 0,
+      "micros_per_unit": 25211,
+      "micros_by_model": {
+        "free": 25211,
+        "pro": 67227,
+        "ultra": 252101
+      }
+    },
+    {
+      "key": "dubbing_minutes",
+      "name": "Dubbing",
+      "unit": "minutes",
+      "min": 0,
+      "max": 60000,
+      "default": 0,
+      "micros_per_unit": 3500000
+    }
+  ]
+}
