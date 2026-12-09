@@ -15,6 +15,7 @@ import {
   prepareNodeTextRequest,
   quoteNodeTextRequest,
   reserveNodeTextUsage,
+  releaseNodeAutoReservation,
   settleNodeTextUsage,
   markNodeTextUncertain,
   settleSimulatedTextUsage,
@@ -25,6 +26,7 @@ import {
 import { buildModelSystemPrompt } from "./shared/systemPrompts.mjs";
 import { getModelPromotion, getPromotionState } from "./shared/textPricing.mjs";
 import { fetchTextProvider } from "./shared/textProvider.mjs";
+import { AUTO_MODEL, AUTO_NAME, AUTO_FAILED, AUTO_UNAVAILABLE, AUTO_FINGERPRINT_PREFIX, isAutoModel, prepareAutoTranslation, chooseAutoTranslation, autoQuote } from "./shared/autoTranslation.mjs";
 import {
   DECISIONS_ENDPOINT,
   DECISIONS_MODEL,
@@ -2595,12 +2597,95 @@ async function handleTextToSpeech({ req, res, body, user, apiKeyId, source, db }
   return res.end(audioBuffer);
 }
 
+async function handleAutoTranslation({ req, res, body, auth, db }) {
+  if (body.stream) return send(res, 400, { error: "streaming_unavailable", message: "LingoFusion Auto on this server returns JSON. Omit stream or set it to false." });
+  const operationId = req.headers["idempotency-key"] || randomUUID();
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(operationId)) {
+    return send(res, 400, { error: "invalid_idempotency_key" });
+  }
+  if (!realModelsEnabled() || !process.env.OPENAI_API_KEY || !process.env.OPENROUTER_API_KEY) {
+    return send(res, 503, { error: AUTO_UNAVAILABLE, message: "LingoFusion Auto requires the live Decisions and translation providers." });
+  }
+  const providerKey = candidate => candidate.policy.provider === "openrouter"
+    ? process.env.OPENROUTER_API_KEY : process.env.OPENAI_API_KEY;
+  let plan;
+  try {
+    plan = prepareAutoTranslation(body);
+  } catch (err) {
+    return send(res, 400, { error: "invalid_text_request", message: err.message });
+  }
+  const identity = {
+    userId: auth.user.id,
+    operationId,
+    fingerprint: `${AUTO_FINGERPRINT_PREFIX}${hashFingerprint(plan.fingerprintInput)}`,
+  };
+  const maximumMicros = plan.maximumPrepared.maximum.chargeMicros;
+  const reservation = reserveNodeTextUsage(sqlDb, { ...identity, maximumMicros });
+  if (reservation.error) {
+    const insufficient = reservation.error === "insufficient_quota";
+    return send(res, insufficient ? 402 : reservation.error === "user_not_found" ? 404 : 409,
+      { error: insufficient ? "insufficient_balance" : reservation.error, operation_id: operationId });
+  }
+  if (reservation.replay) {
+    if (reservation.status === "released") return send(res, 502, { ...reservation.result, replay: true });
+    if (reservation.status !== "settled" || !reservation.result) {
+      return send(res, 409, { error: "request_pending_reconciliation", operation_id: operationId });
+    }
+    const balanceUsd = Number(sqlDb.prepare("SELECT balance_usd FROM users WHERE id = ?").get(auth.user.id).balance_usd);
+    return send(res, 200, { ...reservation.result, balance_usd: balanceUsd,
+      usage: { ...reservation.result.usage, balance_usd: balanceUsd },
+      billed_usd: reservation.actualMicros / 1e6, replay: true });
+  }
+
+  let selectedModel;
+  let prepared;
+  try {
+    selectedModel = await chooseAutoTranslation(plan, { apiKey: process.env.OPENAI_API_KEY });
+    prepared = plan.candidates.get(selectedModel);
+    if (!prepared || !providerKey(prepared)) throw new Error("No configured translation route");
+  } catch {
+    const result = { error: AUTO_FAILED, operation_id: operationId,
+      message: "Automatic model selection failed. No translation was dispatched or charged." };
+    releaseNodeAutoReservation(sqlDb, { ...identity, result });
+    return send(res, 502, result);
+  }
+
+  let settlement;
+  try {
+    const upstream = await fetchTextProvider(prepared, {
+      method: "POST",
+      headers: { authorization: `Bearer ${providerKey(prepared)}`, "content-type": "application/json" },
+      signal: AbortSignal.timeout(90_000),
+    });
+    if (!upstream.ok) throw new Error("Translation provider returned an error");
+    const providerData = await upstream.json();
+    const outputText = providerData.choices?.[0]?.message?.content;
+    if (typeof outputText !== "string" || !outputText.trim()) throw new Error("Translation provider returned no text");
+    settlement = settleNodeTextUsage(sqlDb, {
+      ...identity,
+      apiKeyId: auth.sqlKey?.id || null,
+      prepared,
+      providerData,
+      db,
+      auto: { model: AUTO_MODEL, selectedModel, outputText, reservationMaximumMicros: maximumMicros },
+    });
+  } catch {
+    markNodeTextUncertain(sqlDb, operationId, auth.user.id);
+    return send(res, 502, { error: "usage_requires_reconciliation", operation_id: operationId });
+  }
+  await saveDb(db);
+  return send(res, 200, { ...settlement.result, billed_usd: settlement.price.chargeMicros / 1e6 });
+}
+
 // Handles both /v1/chat/completions (source='api') and /api/playground/chat (source='playground')
 async function handleChatCompletions({ req, res, body, user, apiKeyId, source, db }) {
   const started = Date.now();
 
   // 1. Model Resolution against model_pricing
   const requestedModel = String(body.model || "").trim();
+  if (isAutoModel(requestedModel)) {
+    return send(res, 400, { error: "invalid_text_request", message: "Use /v1/translate for LingoFusion Auto." });
+  }
   const modelPricing = resolveModelPricing(requestedModel);
   if (!modelPricing) {
     const activeModels = sqlDb.prepare("SELECT model_id FROM model_pricing WHERE is_active = 1").all().map((m) => m.model_id);
@@ -3181,6 +3266,8 @@ async function route(req, res) {
         is_active: Boolean(m.is_active),
       }));
 
+      if (realModelsEnabled() && process.env.OPENAI_API_KEY && process.env.OPENROUTER_API_KEY) data.push({ id: AUTO_MODEL, model_id: AUTO_MODEL, name: AUTO_NAME, object: "model",
+        owned_by: "lingofusion", capabilities: ["translation"], pricing: "selected_model" });
       return send(res, 200, { object: "list", data });
     }
 
@@ -4016,7 +4103,8 @@ async function route(req, res) {
     if (req.method === "POST" && (url.pathname === "/api/pricing/text" || url.pathname === "/api/pricing/quote")) {
       const body = await parseBody(req);
       try {
-        const quote = quoteNodeTextRequest(body, body.model || "LingoFusion");
+        const quote = isAutoModel(body.model) ? autoQuote(prepareAutoTranslation(body))
+          : quoteNodeTextRequest(body, body.model || "LingoFusion");
         return send(res, 200, quote);
       } catch (err) {
         return send(res, 400, { error: { message: err.message, type: "invalid_request_error" } });
@@ -4241,6 +4329,7 @@ async function route(req, res) {
       if (!auth.key.scopes.includes("Text translation")) {
         return send(res, 403, { error: "missing_scope", required_scope: "Text translation", request_id: requestId });
       }
+      if (isAutoModel(body.model)) return await handleAutoTranslation({ req, res, body, auth, db });
 
       const idempotencyKey = req.headers["idempotency-key"];
       const bodyHash = hashSecret(JSON.stringify({ pricingVersion: "full-input-tokens-v2", body }));

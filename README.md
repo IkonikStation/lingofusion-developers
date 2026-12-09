@@ -37,6 +37,10 @@ Enterprise forms for 1,000 or more seats send an automatic acknowledgement to th
 
 Pushes to `main` deploy the static frontend to GitHub Pages. The Pages build includes an SPA fallback for `/models`, `/playground`, and subscription routes.
 
+The Pages workflow does not deploy the API. To enable LingoFusion Auto in production, deploy the Cloudflare Worker from this repository (entry point in `wrangler.toml`). It uses the existing `OPENAI_API_KEY` (Decisions and translation), `OPENROUTER_API_KEY` (Spark), and billing bindings. For the Node API, run with `LINGOFUSION_REAL_MODELS=true` and the same provider keys. Check `GET /v1/models` for `lingofusion-auto` before testing paid translation traffic. The Developer Playground checks that listing before enabling Auto.
+
+Auto runs on `POST /v1/translate` only. Use `model: "lingofusion-auto"`, `input`, `from_language`, and `to_language`; it returns `selected_model` and charges only the concrete translation model's token usage. Auto is synchronous JSON at Standard speed. `POST /api/pricing/text` with the same input calculates a worst-case hold without calling Decisions. Run `pnpm test:auto` for mocked Worker and Node API and billing coverage.
+
 [Voice Flash Lite setup](docs/voice-flash-lite.md) covers the speech API and the private Piper container on Google Cloud Run.
 
 ## Gift delivery and receiver preview

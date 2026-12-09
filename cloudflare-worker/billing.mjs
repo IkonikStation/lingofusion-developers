@@ -1,3 +1,4 @@
+import { AUTO_FINGERPRINT_PREFIX } from '../shared/autoModel.mjs';
 import { readCreditOffer, creditOfferActive } from '../shared/creditOffer.mjs';
 import { challengeLedger, reviewChallenge } from './challenge.mjs';
 import { AUDIO_RATE, audioCharge } from '../shared/transcription.mjs';
@@ -158,7 +159,7 @@ export class BillingLedger {
           const record = await storage.get(`meteredUsage:${email}:${operationId}`);
           if (!record) return Response.json({ error: 'usage_not_found' }, { status: 404 });
           return Response.json({ operation_id: operationId, status: record.status,
-            held_usd: record.status === 'settled' || record.unlimited ? 0 : record.maximumMicros / 1e6,
+            held_usd: ['settled','released'].includes(record.status) || record.unlimited ? 0 : record.maximumMicros / 1e6,
             cost_usd: record.actualMicros === undefined ? null : record.actualMicros / 1e6,
             billed_usd: record.actualMicros === undefined ? null : (record.unlimited ? 0 : record.actualMicros / 1e6),
             complimentary: record.unlimited === true,
@@ -207,7 +208,7 @@ export class BillingLedger {
           await this.write({ ...receiptEntries, [key]: { ...prior, status: 'settled', actualMicros: recoveredMicros, billedMicros: prior.unlimited ? 0 : recoveredMicros, result, evidence: recoveryEvidence } }, { [email]: balance });
           return Response.json({ result, balance_usd: balance });
         }
-        if (['usageReserve', 'usageFinish', 'usageUncertain', 'usageClaimLive', 'usageLiveCheckpoint'].includes(action)) {
+        if (['usageReserve', 'usageFinish', 'usageUncertain', 'usageReleaseUnsentAuto', 'usageClaimLive', 'usageLiveCheckpoint'].includes(action)) {
           if (!email || !operationId || operationId.length > 100 || !fingerprint) throw new Error('Invalid usage identity.');
           const key = `meteredUsage:${email}:${operationId}`;
           const prior = await storage.get(key);
@@ -224,6 +225,16 @@ export class BillingLedger {
             return Response.json({ ...record, replay: false });
           }
           if (!prior) throw new Error('Unknown reservation.');
+          if (action === 'usageReleaseUnsentAuto') {
+            if (!fingerprint.startsWith(AUTO_FINGERPRINT_PREFIX) || !['dispatched', 'released'].includes(prior.status)) {
+              throw new Error('Reservation cannot be released as unsent Auto.');
+            }
+            if (prior.status === 'released') return Response.json({ released: true });
+            const balance = Math.round((await this.initial(email)) * 1e6) + prior.maximumMicros;
+            await this.write({ [key]: { ...prior, status: 'released', actualMicros: 0, billedMicros: 0 } },
+              prior.unlimited ? {} : { [email]: balance / 1e6 });
+            return Response.json({ released: true });
+          }
           if (action === 'usageLiveCheckpoint') {
             const maxSeconds = Number(prior.fingerprint.slice('live-transcribe-v1:'.length));
             if (!prior.fingerprint.startsWith('live-transcribe-v1:') || !prior.liveClaimed || prior.status !== 'dispatched' ||
@@ -241,13 +252,14 @@ export class BillingLedger {
             return Response.json({ claimed: true });
           }
           if (action === 'usageUncertain') {
-            if (prior.status !== 'settled') await storage.put(key, { ...prior, status: 'uncertain' });
-            return Response.json({ held: prior.status !== 'settled' });
+            if (!['settled','released'].includes(prior.status)) await storage.put(key, { ...prior, status: 'uncertain' });
+            return Response.json({ held: !['settled','released'].includes(prior.status) });
           }
           if (prior.status === 'settled') {
             if (prior.actualMicros !== actualMicros) throw new Error('Conflicting settlement.');
             return Response.json({ ...prior, replay: true, balance_usd: await this.initial(email) });
           }
+          if (prior.status === 'released') throw new Error('Cannot settle a released reservation.');
           if (!Number.isSafeInteger(actualMicros) || actualMicros < 0 || actualMicros > prior.maximumMicros || !evidence?.providerRequestId) {
             throw new Error('Verified bounded provider usage required.');
           }

@@ -703,14 +703,15 @@ function buildBrowserTranslationPrompt(fromLanguage: string, toLanguage: string,
   });
 }
 
-async function textOperationId(body: Record<string, any>): Promise<string> {
+export async function textOperationId(body: Record<string, any>): Promise<string> {
   if (body.idempotency_key) return String(body.idempotency_key);
   const signature = JSON.stringify({ model: body.model, messages: body.messages,
     from: body.from_language, to: body.to_language, tone: body.tone,
     mode: body.pricing_mode, reasoning: body.reasoning, reasoning_effort: body.reasoning_effort,
     reasoning_enabled: body.reasoning_enabled, max: body.max, max_reasoning: body.max_reasoning,
     temperature: body.temperature, allow_web_search: body.allow_web_search, web_search: body.web_search, stream: body.stream,
-    max_completion_tokens: body.max_completion_tokens ?? 512 });
+    max_completion_tokens: body.max_completion_tokens ?? 512,
+    input: body.input, context: body.context, glossary: body.glossary, accuracy_requirements: body.accuracy_requirements });
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(signature));
   const hash = Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, "0")).join("");
   const key = `lf-pending-text:${getCurrentUser().id}:${hash}`;

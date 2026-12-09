@@ -4,6 +4,7 @@ import { IMAGE_TRANSLATION_MODEL } from "../shared/imageTranslation.mjs";
 import { isVoiceFlashLite, VOICE_FLASH_LITE_MODEL, VOICE_FLASH_LITE_NAME } from "../shared/voiceFlashLite.mjs";
 import { voiceFlashLite } from "./voiceFlashLite.mjs";
 import { transcriptionRequest, createLiveTranscription, connectLiveTranscription } from './transcription.mjs';
+import { AUTO_MODEL, AUTO_NAME, isAutoModel } from '../shared/autoTranslation.mjs';
 import { meteredText } from './meteredText.mjs';
 import { meteredDecisions } from './decisions.mjs';
 import { DECISIONS_MODEL } from '../shared/decisions.mjs';
@@ -248,6 +249,8 @@ export default {
             email: record.email.toLowerCase(),
             name: record.name,
             apiKeyId: record.id,
+            apiKeyScopes: record.scopes,
+            apiKeyExpiresAt: record.expiresAt,
             isApiKey: true,
           };
         }
@@ -377,6 +380,8 @@ export default {
             object: "list",
             data: [
               { id: "LingoFusion", object: "model", created: 1730000000, owned_by: "lingofusion" },
+              ...(env.OPENAI_API_KEY && env.OPENROUTER_API_KEY && env.BILLING && env.GIFTS
+                ? [{ id: AUTO_MODEL, name: AUTO_NAME, object: "model", owned_by: "lingofusion", capabilities: ["translation"], pricing: "selected_model" }] : []),
               { id: "LingoFusion Spark", object: "model", created: 1730000000, owned_by: "lingofusion" },
               { id: "LingoFusion Lite", object: "model", created: 1730000000, owned_by: "lingofusion" },
               { id: "LingoFusion Pro", object: "model", created: 1730000000, owned_by: "lingofusion" },
@@ -1050,8 +1055,17 @@ export default {
           if (/^ask[ -]lingofusion$/i.test(String(body.model || '').trim())) {
             return jsonResponse({ error: 'invalid_text_request', message: 'Use /v1/chat/completions for Ask LingoFusion.' }, 400, requestOrigin);
           }
+          const auto = isAutoModel(body.model);
+          if (auto && user.isApiKey) {
+            if (user.apiKeyExpiresAt && !(Date.parse(user.apiKeyExpiresAt) > Date.now())) {
+              return jsonResponse({ error: 'expired_api_key' }, 401, requestOrigin);
+            }
+            if (!Array.isArray(user.apiKeyScopes) || !user.apiKeyScopes.includes('Text translation')) {
+              return jsonResponse({ error: 'missing_scope', required_scope: 'Text translation' }, 403, requestOrigin);
+            }
+          }
           textRequest = new Request(request.url, { method: 'POST', headers: request.headers,
-            body: JSON.stringify({ ...body, messages: [{ role: 'user', content: body.input }] }) });
+            body: JSON.stringify(auto ? body : { ...body, messages: [{ role: 'user', content: body.input }] }) });
         }
         return await meteredText(textRequest, env, { email: user.email.toLowerCase() },
           (data, status = 200) => jsonResponse(data, status, requestOrigin), path === "/api/pricing/text", context);

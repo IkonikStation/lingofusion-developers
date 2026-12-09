@@ -4,7 +4,7 @@ import { FlagshipModelWheel } from "../components/FlagshipModelWheel";
 import { ModelIcon, SelectField } from "../components/shared/FormFields";
 import { DiscountBadge, PromoPriceValue } from "../components/PromoPrice";
 import { nativeLocalModels } from "../data/nativeLocal";
-import { imageModels, textModelPresentations, webSearchPricing } from "../data/pricing";
+import { AUTO_TRANSLATION_NAME, AUTO_TRANSLATION_SUMMARY, imageModels, textModelPresentations, webSearchPricing } from "../data/pricing";
 import type { TextModel, TextPricingMode } from "../data/pricing";
 import { usePromotion } from "../data/promotion";
 import type { EffectiveTextModel } from "../data/promotion";
@@ -39,6 +39,8 @@ export function ModelsPage({
       (activeTab === "efficient" && ["LingoFusion Spark", "LingoFusion Lite", "LingoFusion Decisions", "ExplainFusion"].includes(model.model));
     return matchesQuery && matchesCategory;
   });
+  const showAuto = (activeTab === "all" || activeTab === "efficient") &&
+    `${AUTO_TRANSLATION_NAME} automatic routing text translation`.toLowerCase().includes(query);
   const featured = ["LingoFusion", "LingoFusion Pro", "LingoFusion Ultra"]
     .map((name) => catalog.find((model) => model.model === name))
     .filter((model): model is EffectiveTextModel => Boolean(model));
@@ -75,7 +77,7 @@ export function ModelsPage({
       </section>
 
       <section className="models-section" aria-labelledby="catalog-heading">
-        <div className="models-section-heading"><h2 id="catalog-heading">Explore all models</h2><span className="text-sm text-neutral-500" aria-live="polite">{filtered.length} models</span></div>
+        <div className="models-section-heading"><h2 id="catalog-heading">Explore all models</h2><span className="text-sm text-neutral-500" aria-live="polite">{filtered.length + Number(showAuto)} models</span></div>
         <div className="models-catalog-toolbar">
           <div className="models-tabs" aria-label="Model categories">
             {([{ id: "all", label: "All models" }, { id: "flagship", label: "Flagship" }, { id: "efficient", label: "Efficient" }, { id: "local", label: "Local" }] as const).map((tab) => (
@@ -86,6 +88,25 @@ export function ModelsPage({
         </div>
         <div className="models-catalog">
           <div className="models-catalog-labels" aria-hidden="true"><span>Model</span><span>Context</span><span>Input / 1M</span><span>Output / 1M</span><span /></div>
+          {showAuto && (
+            <a href={withBasePath("/docs/lingofusion-auto")} className="models-catalog-row" onClick={(event) => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              onOpenModel(AUTO_TRANSLATION_NAME);
+            }}>
+              <div className="flex min-w-0 items-center gap-3.5">
+                <ModelIcon presentation={textModelPresentations[AUTO_TRANSLATION_NAME]} size="catalog" />
+                <div className="min-w-0">
+                  <h3 className="flex flex-wrap items-center gap-2"><span>{AUTO_TRANSLATION_NAME}</span><span className="models-local-label">API only</span></h3>
+                  <p>{AUTO_TRANSLATION_SUMMARY}</p>
+                </div>
+              </div>
+              <span className="models-spec"><small>Context</small>Varies by model</span>
+              <span className="models-spec"><small>Input / 1M</small>Selected rate</span>
+              <span className="models-spec"><small>Output / 1M</small>Selected rate</span>
+              <ArrowRight className="models-row-arrow" size={18} />
+            </a>
+          )}
           {filtered.map((model) => {
             const presentation = textModelPresentations[model.model];
             return modelLink(model, "models-catalog-row", <>
@@ -124,7 +145,7 @@ export function ModelsPage({
               <ArrowRight className="models-row-arrow" size={18} />
             </>);
           })}
-          {!filtered.length && <div className="models-empty"><h3>No models found</h3><p>Try another name or category.</p><button type="button" className="models-text-link" onClick={() => { setSearchQuery(""); setActiveTab("all"); }}>Reset filters <X size={15} /></button></div>}
+          {!filtered.length && !showAuto && <div className="models-empty"><h3>No models found</h3><p>Try another name or category.</p><button type="button" className="models-text-link" onClick={() => { setSearchQuery(""); setActiveTab("all"); }}>Reset filters <X size={15} /></button></div>}
         </div>
         <p className="mt-4 text-xs text-neutral-500">Standard API rates in USD. Local models run on your own hardware with no per-token API charge.</p>
       </section>

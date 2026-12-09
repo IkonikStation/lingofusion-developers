@@ -12,6 +12,8 @@ import { formatCurrencyAmount } from "../data/currency";
 import type { CurrencyCode } from "../data/currency";
 import type { TranslationKey } from "../data/i18n";
 import {
+  AUTO_TRANSLATION_BILLING,
+  AUTO_TRANSLATION_NAME,
   dubbingModels,
   imageModels,
   modelDetails,
@@ -331,7 +333,9 @@ export function PricingPage({
             title="Text models"
             unit="Prices per 1M tokens"
             kind="text"
-            rows={displayedCloudTextModels}
+            rows={textPricingMode === "instant"
+              ? [{ model: AUTO_TRANSLATION_NAME, input: "Selected model rate", output: "Selected model rate" }, ...displayedCloudTextModels]
+              : displayedCloudTextModels}
             labels={pricingLabels}
             headerAction={
               <div
@@ -363,7 +367,12 @@ export function PricingPage({
                 })}
               </div>
             }
-            headerNote={textPricingDescription}
+            headerNote={<>{textPricingDescription}{" "}
+              {textPricingMode === "instant" && <span>
+                <button type="button" className="font-medium underline underline-offset-2" onClick={() => onOpenModel(AUTO_TRANSLATION_NAME)}>{AUTO_TRANSLATION_NAME}</button>
+                {": "}{AUTO_TRANSLATION_BILLING}
+              </span>}
+            </>}
           />
         </div>
 

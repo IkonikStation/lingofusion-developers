@@ -62,6 +62,7 @@ import {
   recordBrowserMusicUsage,
   recordBrowserStreamUsage,
   pendingTextOperations,
+  textOperationId,
   clearTextOperation,
   shouldUseBrowserApi,
   streamChatCompletionBrowser,
@@ -69,9 +70,9 @@ import {
 } from "../data/browserApi";
 import type { ModelPricingRecord } from "../data/browserApi";
 import { dubbingLanguageNameToCode, dubbingLanguagesWithFlags, playgroundLanguages } from "../data/playgroundLanguages";
-import { dubbingModels, imageModels, musicModels, textModelPresentations, ttsModels } from "../data/pricing";
+import { AUTO_TRANSLATION_CANDIDATES, AUTO_TRANSLATION_ID, AUTO_TRANSLATION_NAME, dubbingModels, imageModels, musicModels, textModelPresentations, ttsModels } from "../data/pricing";
 import { getCurrentUser, subscribeAuth } from "../data/auth";
-import { formatUsd, pageQuery } from "../lib/utils";
+import { formatUsd, modelSlug, pageQuery } from "../lib/utils";
 import {
   FLASH_LITE_AUDIO_TYPES, isVoiceFlashLite, VOICE_FLASH_LITE_MAX_CHARS, VOICE_FLASH_LITE_MODEL,
   VOICE_FLASH_LITE_NAME, VOICE_FLASH_LITE_VOICES,
@@ -82,6 +83,7 @@ type TranslationRun = {
   serviceFeeUsd?: number;
   id: string;
   model: string;
+  selectedModel?: string;
   provider?: string;
   fromLanguage: string;
   toLanguage: string;
@@ -116,6 +118,20 @@ function readFileAsDataUrl(file: File): Promise<string> {
     reader.readAsDataURL(file);
   });
 }
+
+const AUTO_MODEL: ModelPricingRecord = {
+  id: AUTO_TRANSLATION_ID,
+  model_id: AUTO_TRANSLATION_ID,
+  provider: "lingofusion",
+  upstream_model_name: "",
+  input_per_million: Number.NaN,
+  output_per_million: Number.NaN,
+  is_active: true,
+};
+
+const isAutoModel = (model?: string | null) => model?.toLowerCase() === AUTO_TRANSLATION_ID || model === AUTO_TRANSLATION_NAME;
+const autoDisplayName = (model: string) =>
+  AUTO_TRANSLATION_CANDIDATES.find((candidate) => candidate === model || modelSlug(candidate) === model) ?? model;
 
 const ALLOWED_LINGOFUSION_MODELS = [
   "LingoFusion Native Air",
@@ -205,6 +221,7 @@ export function PlaygroundPage({
   const requestedModel = pageQuery().get("model");
   const [models, setModels] = useState<ModelPricingRecord[]>(defaultBrowserModelPricing);
   const [selectedModelId, setSelectedModelId] = useState<string>(() => {
+    if (isAutoModel(requestedModel)) return AUTO_TRANSLATION_ID;
     if (requestedModel && ALLOWED_LINGOFUSION_MODELS.includes(requestedModel)) {
       return requestedModel;
     }
@@ -214,6 +231,10 @@ export function PlaygroundPage({
   const [fromLanguage, setFromLanguage] = useState<string>("English");
   const [toLanguage, setToLanguage] = useState<string>("French");
   const [userInput, setUserInput] = useState<string>("");
+  const [autoContext, setAutoContext] = useState("");
+  const [autoGlossary, setAutoGlossary] = useState("");
+  const [autoAccuracy, setAutoAccuracy] = useState("");
+  const [autoAvailable, setAutoAvailable] = useState<boolean | null>(null);
   const [translatedOutput, setTranslatedOutput] = useState<string>("");
   const [latestRun, setLatestRun] = useState<TranslationRun | null>(null);
   const [textPriceQuote, setTextPriceQuote] = useState<{ key: string; maximum_cost_usd: number; input_tokens: number; customer_input_tokens: number } | null>(null);
@@ -512,7 +533,7 @@ export function PlaygroundPage({
         );
         const list = filteredModels.length > 0 ? filteredModels : defaultBrowserModelPricing;
         setModels(list);
-        if (
+        if (!isAutoModel(selectedModelId) &&
           requestedModel &&
           list.some((m) => m.model_id.toLowerCase() === requestedModel.toLowerCase())
         ) {
@@ -520,7 +541,7 @@ export function PlaygroundPage({
             (m) => m.model_id.toLowerCase() === requestedModel.toLowerCase(),
           );
           if (match) setSelectedModelId(match.model_id);
-        } else if (!list.some((m) => m.model_id === selectedModelId)) {
+        } else if (!isAutoModel(selectedModelId) && !list.some((m) => m.model_id === selectedModelId)) {
           setSelectedModelId(list[0].model_id);
         }
       }
@@ -714,20 +735,49 @@ export function PlaygroundPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const isAuto = isAutoModel(selectedModelId);
   const activeModel = useMemo(
-    () =>
-      models.find((m) => m.model_id === selectedModelId) ??
-      models[0] ??
-      defaultBrowserModelPricing[2],
-    [models, selectedModelId],
+    () => isAuto ? AUTO_MODEL : models.find((m) => m.model_id === selectedModelId) ??
+      models[0] ?? defaultBrowserModelPricing[2],
+    [isAuto, models, selectedModelId],
   );
+  const effectiveStream = !isAuto && streamToggle;
+  const autoApiBase = DEFAULT_EDGE_GATEWAY_URL;
+  useEffect(() => {
+    if (!isAuto) return;
+    const controller = new AbortController();
+    setAutoAvailable(null);
+    fetch(`${autoApiBase}/v1/models`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return false;
+        const catalog = await response.json();
+        return Array.isArray(catalog.data) && catalog.data.some((model: { id?: string; model_id?: string }) =>
+          isAutoModel(model.id) || isAutoModel(model.model_id));
+      })
+      .then((available) => { if (!controller.signal.aborted) setAutoAvailable(available); })
+      .catch(() => { if (!controller.signal.aborted) setAutoAvailable(false); });
+    return () => controller.abort();
+  }, [isAuto, autoApiBase]);
+
+  const autoPayload = {
+    model: AUTO_TRANSLATION_ID,
+    from_language: fromLanguage,
+    to_language: toLanguage,
+    input: userInput.trim(),
+    stream: false,
+    pricing_mode: "default",
+    max_completion_tokens: outputTokenLimit,
+    ...(autoContext.trim() ? { context: autoContext.trim() } : {}),
+    ...(autoGlossary.trim() ? { glossary: autoGlossary.trim() } : {}),
+    ...(autoAccuracy.trim() ? { accuracy_requirements: autoAccuracy.trim() } : {}),
+  };
 
   useEffect(() => {
     if (!["LingoFusion", "LingoFusion Pro", "LingoFusion Ultra"].includes(activeModel.model_id) || speedMode !== "default") setAllowWebSearch(false);
   }, [activeModel.model_id, speedMode]);
 
   // Live token estimate & pricing calculator while typing in Playground
-  const textQuoteBody = JSON.stringify({ model: activeModel.model_id,
+  const textQuoteBody = JSON.stringify(isAuto ? autoPayload : { model: activeModel.model_id,
     from_language: fromLanguage, to_language: toLanguage,
     messages: [{ role: "user", content: userInput.trim() }], pricing_mode: speedMode,
     reasoning_enabled: activeModel.model_id === "LingoFusion Pro" && proReasoningEnabled,
@@ -735,25 +785,25 @@ export function PlaygroundPage({
   useEffect(() => {
     setTextPriceQuote(null);
     setTextPriceError(null);
-    if (!userInput.trim() || activeModel.local) return;
+    if (!userInput.trim() || activeModel.local || (isAuto && autoAvailable !== true)) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
         const user = getCurrentUser();
         if (!user.sessionToken) { setTextPriceError("Sign in to see the full price before translating."); return; }
-        const response = await fetch(`${DEFAULT_EDGE_GATEWAY_URL}/api/pricing/text`, {
+        const response = await fetch(`${isAuto ? autoApiBase : DEFAULT_EDGE_GATEWAY_URL}/api/pricing/text`, {
           method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${user.sessionToken}` },
           body: textQuoteBody, signal: controller.signal,
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.message || "Price quote unavailable");
+        if (!response.ok) throw new Error(data.error?.message || data.message || "Price quote unavailable");
         if (!controller.signal.aborted) setTextPriceQuote({ ...data, key: textQuoteBody });
       } catch (error) {
         if (!controller.signal.aborted) setTextPriceError(error instanceof Error ? error.message : "Price quote unavailable");
       }
     }, 400);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [textQuoteBody, activeModel.local, currentUserEmail]);
+  }, [textQuoteBody, activeModel.local, currentUserEmail, isAuto, autoApiBase, autoAvailable]);
 
   const activeImageModel = useMemo(
     () => imageModels.find((model) => model.label === selectedImageModel) ?? imageModels[0],
@@ -790,11 +840,11 @@ export function PlaygroundPage({
 
   const modelItems = useMemo(
     () =>
-      models.map((m) => ({
+      [{ id: AUTO_TRANSLATION_ID, label: AUTO_TRANSLATION_NAME, icon: <ModelThumb presentation={textModelPresentations[AUTO_TRANSLATION_NAME]} /> }, ...models.map((m) => ({
         id: m.model_id,
         label: m.model_id,
         icon: <ModelThumb presentation={textModelPresentations[m.model_id]} />,
-      })),
+      }))],
     [models],
   );
 
@@ -866,7 +916,7 @@ export function PlaygroundPage({
         ? "fast"
         : "default";
 
-    const payload: Record<string, unknown> = {
+    const payload: Record<string, unknown> = isAuto ? { ...autoPayload, max_cost_usd: textPriceQuote?.maximum_cost_usd } : {
       model: activeModel.model_id,
       from_language: fromLanguage,
       to_language: toLanguage,
@@ -892,7 +942,7 @@ export function PlaygroundPage({
 
     const initialRun: TranslationRun = {
       id: runId,
-      model: activeModel.model_id,
+      model: isAuto ? AUTO_TRANSLATION_NAME : activeModel.model_id,
       provider: activeModel.provider,
       fromLanguage,
       toLanguage,
@@ -901,10 +951,60 @@ export function PlaygroundPage({
       promptTokens: Math.max(1, Math.ceil(currentInput.length / 4)),
       completionTokens: 0,
       costUsd: 0,
-      streaming: streamToggle,
+      streaming: effectiveStream,
       createdAt: new Date().toISOString(),
     };
     setLatestRun(initialRun);
+
+    if (isAuto) {
+      try {
+        const user = getCurrentUser();
+        const operationId = await textOperationId(payload);
+        const response = await fetch(`${autoApiBase}/v1/translate`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${user.sessionToken || ""}`,
+            "Idempotency-Key": operationId,
+            "X-LingoFusion-Billing-Version": "full-input-tokens-v2",
+          },
+          body: JSON.stringify(payload),
+        });
+        const result = await response.json();
+        if (!response.ok) {
+          if (result.error === "auto_routing_failed") clearTextOperation(operationId);
+          if (response.status === 402) {
+            setInsufficientModalOpen(true);
+          }
+          throw new Error(result.error?.message || result.message || (typeof result.error === "string" ? result.error : "Automatic translation failed."));
+        }
+        const output = result.output_text ?? result.choices?.[0]?.message?.content;
+        const selectedModel = typeof result.selected_model === "string" ? autoDisplayName(result.selected_model) : "";
+        const usage = result.usage;
+        if (!selectedModel || typeof output !== "string" || typeof usage?.cost_usd !== "number") {
+          throw new Error("Final model and billing details are unavailable. Check this request before retrying.");
+        }
+        const pTokens = usage.input_tokens ?? usage.prompt_tokens;
+        const cTokens = usage.output_tokens ?? usage.completion_tokens;
+        if (typeof usage.balance_usd === "number") {
+          if (shouldUseBrowserApi()) recordBrowserStreamUsage({ modelId: selectedModel, promptTokens: pTokens,
+            completionTokens: cTokens, costUsd: usage.cost_usd, source: "playground", balanceUsd: usage.balance_usd, operationId });
+          updateBalance(usage.balance_usd);
+        }
+        clearTextOperation(operationId);
+        setPendingTextOperation(null);
+        setTranslatedOutput(output);
+        setLatestRun({ ...initialRun, selectedModel, outputText: output, promptTokens: pTokens, completionTokens: cTokens, costUsd: usage.cost_usd, serviceFeeUsd: usage.service_fee_usd });
+        await loadModelsAndState();
+      } catch (error) {
+        setPendingTextOperation(pendingTextOperations().slice(-1)[0] || null);
+        setErrorBanner(error instanceof Error ? error.message : "Automatic translation failed.");
+        setLatestRun(null);
+      } finally {
+        setIsRunning(false);
+      }
+      return;
+    }
 
     if (!streamToggle) {
       try {
@@ -1155,17 +1255,20 @@ export function PlaygroundPage({
         return;
       }
       const result = data.result;
-      const output = result?.choices?.[0]?.message?.content || "";
+      const output = result?.output_text ?? result?.choices?.[0]?.message?.content ?? "";
       const usage = result.usage;
-      recordBrowserStreamUsage({ modelId: result.model, promptTokens: usage.prompt_tokens,
-        completionTokens: usage.completion_tokens, costUsd: data.cost_usd,
+      const selectedModel = typeof result.selected_model === "string" ? autoDisplayName(result.selected_model) : undefined;
+      const pTokens = usage.input_tokens ?? usage.prompt_tokens;
+      const cTokens = usage.output_tokens ?? usage.completion_tokens;
+      recordBrowserStreamUsage({ modelId: selectedModel || result.model, promptTokens: pTokens,
+        completionTokens: cTokens, costUsd: data.cost_usd,
         balanceUsd: data.balance_usd, operationId: pendingTextOperation });
       setTranslatedOutput(output);
       if (result.from_language) setFromLanguage(result.from_language);
       if (result.to_language) setToLanguage(result.to_language);
-      setLatestRun({ id: result.id, model: result.model, fromLanguage: result.from_language || fromLanguage, toLanguage: result.to_language || toLanguage,
-        webSearchSources: result.web_search_sources, inputText: userInput, outputText: output, promptTokens: usage.prompt_tokens,
-        completionTokens: usage.completion_tokens, costUsd: data.cost_usd,
+      setLatestRun({ id: result.id, model: result.model, selectedModel, fromLanguage: result.from_language || fromLanguage, toLanguage: result.to_language || toLanguage,
+        webSearchSources: result.web_search_sources, inputText: userInput, outputText: output, promptTokens: pTokens,
+        completionTokens: cTokens, costUsd: data.cost_usd,
         serviceFeeUsd: result.service_fee_usd, createdAt: new Date().toISOString(), streaming: false });
       setPendingTextOperation(null);
       setErrorBanner(null);
@@ -2654,7 +2757,7 @@ export function PlaygroundPage({
                 {mode === "text" && (
                   <>
                     {/* Speed / Tier Dropdown (Standard, Fast & Ultrafast) */}
-                    {activeModel.model_id !== "ExplainFusion" && activeModel.model_id !== "LingoFusion Explain" && (
+                    {!isAuto && activeModel.model_id !== "ExplainFusion" && activeModel.model_id !== "LingoFusion Explain" && (
                       <div className="flex items-center gap-1.5">
                         <select
                           value={
@@ -2676,8 +2779,8 @@ export function PlaygroundPage({
                     )}
 
                     <span className="playground-rate font-sans tabular-nums text-[11px] text-neutral-500 dark:text-neutral-400">
-                      ${(activeModel.input_per_million * (speedMode === "ultrafast" ? 6 : speedMode === "fast" ? 1.5 : 1)).toFixed(2)}/M in · $
-                      {(activeModel.output_per_million * (speedMode === "ultrafast" ? 6 : speedMode === "fast" ? 1.5 : 1)).toFixed(2)}/M out
+                      {isAuto ? "Billed at the selected model’s rates" : <>${(activeModel.input_per_million * (speedMode === "ultrafast" ? 6 : speedMode === "fast" ? 1.5 : 1)).toFixed(2)}/M in · $
+                      {(activeModel.output_per_million * (speedMode === "ultrafast" ? 6 : speedMode === "fast" ? 1.5 : 1)).toFixed(2)}/M out</>}
                     </span>
                   </>
                 )}
@@ -2826,13 +2929,13 @@ export function PlaygroundPage({
                           </div>
                         </div>
                       )}
-                      <SwitchRow
+                      {!isAuto && <SwitchRow
                         icon={Waves}
                         label="Stream responses"
                         checked={streamToggle}
                         onChange={setStreamToggle}
                         testId="playground-stream-toggle"
-                      />
+                      />}
                       {["LingoFusion", "LingoFusion Pro", "LingoFusion Ultra"].includes(activeModel.model_id) && (
                         <>
                       <SwitchRow
@@ -2963,7 +3066,7 @@ export function PlaygroundPage({
                   )}
                   {imageRunning ? "Translating..." : "Translate image"}
                 </button>
-              ) : isRunning && streamToggle ? (
+              ) : isRunning && effectiveStream ? (
                 <button
                   type="button"
                   onClick={handleStopStream}
@@ -2989,12 +3092,21 @@ export function PlaygroundPage({
           </div>
               {mode === "text" && latestRun?.outputText && latestRun.inputText === userInput.trim() && (
                 <div className="mt-2 text-right text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400" role="status" aria-label="Translation price" title={latestRun.streaming || latestRun.aborted ? "Live total estimates input and visible output. Provider-only usage, including reasoning, is confirmed at completion." : "Verified final cost from provider usage."}>
+                  {latestRun.selectedModel && <span className="mr-2">Selected model: {latestRun.selectedModel}</span>}
                   Cost: ${formatCostBadge(latestRun.costUsd)}
                   {Boolean(latestRun.webSearchSources?.length) && <div className="mt-1 flex flex-wrap justify-end gap-2"><span>Lookup sources:</span>{latestRun.webSearchSources?.map((source,index) => <a key={source.url+index} href={source.url} target="_blank" rel="noopener noreferrer" className="underline">{source.title}</a>)}</div>}
                 </div>
               )}
         </div>
 
+        {mode === "text" && isAuto && autoAvailable === false && (
+          <p role="status" className="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-400 sm:px-5">LingoFusion Auto isn’t available on this API server yet. Select another model to translate now.</p>
+        )}
+        {mode === "text" && isAuto && textPriceQuote?.key === textQuoteBody && (
+          <p className="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-400 sm:px-5">
+            Maximum cost: ${formatCostBadge(textPriceQuote.maximum_cost_usd)}. The actual charge depends on the selected model and token usage.
+          </p>
+        )}
         {mode === "text" && textPriceError && userInput.trim() && (
           <p role="alert" className="px-4 py-2 text-xs text-red-600 dark:text-red-400 sm:px-5">{textPriceError}</p>
         )}
@@ -3030,6 +3142,23 @@ export function PlaygroundPage({
                 </div>
               )}
             </div>
+
+            {isAuto && (
+              <details className="mb-3 text-xs text-neutral-600 dark:text-neutral-400">
+                <summary className="cursor-pointer font-medium">Optional translation context</summary>
+                <div className="mt-2 grid gap-2">
+                  {[
+                    { label: "Context", value: autoContext, update: setAutoContext, maxLength: 4000 },
+                    { label: "Glossary", value: autoGlossary, update: setAutoGlossary, maxLength: 4000 },
+                    { label: "Accuracy requirements", value: autoAccuracy, update: setAutoAccuracy, maxLength: 1000 },
+                  ].map(({ label, value, update, maxLength }) => (
+                    <label key={label} className="grid gap-1">{label}
+                      <textarea rows={2} maxLength={maxLength} value={value} onChange={(event) => update(event.target.value)} className="rounded-lg border border-neutral-200 bg-transparent p-2 text-neutral-950 dark:border-white/15 dark:text-white" />
+                    </label>
+                  ))}
+                </div>
+              </details>
+            )}
 
             <LiveMarkdownEditor
               id="playground-user-input"

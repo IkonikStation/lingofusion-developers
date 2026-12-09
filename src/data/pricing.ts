@@ -1,6 +1,19 @@
 import { IMAGE_TRANSLATION_MODEL } from "../../shared/imageTranslation.mjs";
 import { VOICE_FLASH_LITE_NAME, VOICE_FLASH_LITE_PRICE } from "../../shared/voiceFlashLite.mjs";
 
+// Virtual translation model: deliberately excluded from fixed-rate model and consumer catalogs.
+export const AUTO_TRANSLATION_ID = "lingofusion-auto";
+export const AUTO_TRANSLATION_NAME = "LingoFusion Auto";
+export const AUTO_TRANSLATION_SUMMARY = "Automatically selects the lightest suitable model for each translation.";
+export const AUTO_TRANSLATION_BILLING = "Selected model rates, with no routing surcharge.";
+export const AUTO_TRANSLATION_CANDIDATES = [
+  "LingoFusion Spark",
+  "LingoFusion Lite",
+  "LingoFusion",
+  "LingoFusion Pro",
+  "LingoFusion Ultra",
+] as const;
+
 export type TextModel = {
   model: string;
   inputUsd: number;
@@ -91,6 +104,13 @@ export const webSearchPricing = [
 ] as const;
 
 export const textModelPresentations: Record<string, TextModelPresentation> = {
+  [AUTO_TRANSLATION_NAME]: {
+    image: "/assets/models/lingofusion-v4.png",
+    imageScale: 1.24,
+    capability: AUTO_TRANSLATION_SUMMARY,
+    bestFor: "Translation workloads that vary in difficulty, context, language pair, or terminology.",
+    features: ["Developer API only", "Text translation", "Selected-model billing"],
+  },
   "LingoFusion Native Air": {
     image: "/assets/models/lingofusion-native-1-7b.png",
     imageScale: 1.10,
@@ -249,6 +269,7 @@ export const pdfModels: SimpleModel[] = [
 ];
 
 export const latestModels = [
+  AUTO_TRANSLATION_NAME,
   "LingoFusion Ultra",
   "LingoFusion Pro",
   "ExplainFusion",
@@ -284,6 +305,7 @@ export const sidebarSections = [
     title: "Core concepts",
     items: [
       "Text generation",
+      AUTO_TRANSLATION_NAME,
       "Speech generation",
       "Music",
       "PDF text extraction",
@@ -318,7 +340,7 @@ export const navMenus = {
     "PDF text extraction",
     "PDF editing and translation",
   ],
-  Docs: ["Text generation", "Speech generation", "Image translation", "Dubbing", "Transcription"],
+  Docs: ["Text generation", AUTO_TRANSLATION_NAME, "Speech generation", "Image translation", "Dubbing", "Transcription"],
   Resources: ["Changelog", "Support", "Status"],
 };
 

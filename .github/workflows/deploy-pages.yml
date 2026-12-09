@@ -40,6 +40,7 @@ jobs:
           node scripts/test-gifts.mjs
           node scripts/test-billing-node.mjs
           npm run test:text-billing
+          npm run test:auto
           npm run test:transcription
           npm run test:unlimited-balance
           npm run test:web-translation

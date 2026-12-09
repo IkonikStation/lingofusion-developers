@@ -28,6 +28,7 @@ const routes = [
   "contact-sales",
   "docs/speech-generation",
   "docs/text-generation",
+  "docs/lingofusion-auto",
   "docs/image-translation",
   "docs/dubbing",
   "docs/transcription",

@@ -3,6 +3,7 @@ import { getEncoding } from "js-tiktoken";
 import { buildModelSystemPrompt } from "./shared/systemPrompts.mjs";
 import { prepareTextRequest, verifyAndPrice } from "./shared/textRequest.mjs";
 import { TEXT_PRICING_VERSION, textPricePolicy, priceTextUsage, resolveEffectivePolicy } from "./shared/textPricing.mjs";
+import { AUTO_FINGERPRINT_PREFIX } from "./shared/autoTranslation.mjs";
 
 let encoder;
 const getTokenizer = () => (encoder ||= getEncoding("o200k_base"));
@@ -130,7 +131,7 @@ export function reserveNodeTextUsage(sqlDb, { userId, operationId, fingerprint, 
   }
 }
 
-export function settleNodeTextUsage(sqlDb, { userId, apiKeyId, operationId, fingerprint, prepared, providerData, source = "api", db = null }) {
+export function settleNodeTextUsage(sqlDb, { userId, apiKeyId, operationId, fingerprint, prepared, providerData, source = "api", db = null, auto = null }) {
   const { policy, mode, userTokens, rawMaximum, maxOutput, longContext, maximum } = prepared;
   const usage = providerData?.usage;
 
@@ -176,7 +177,8 @@ export function settleNodeTextUsage(sqlDb, { userId, apiKeyId, operationId, fing
       sqlDb.exec("ROLLBACK");
       throw new Error("Reservation fingerprint mismatch");
     }
-    if (record.maximum_micros !== prepared.maximum.chargeMicros) {
+    if (record.maximum_micros !== (auto?.reservationMaximumMicros ?? prepared.maximum.chargeMicros) ||
+        prepared.maximum.chargeMicros > record.maximum_micros) {
       sqlDb.exec("ROLLBACK");
       throw new Error("Reservation maximum mismatch");
     }
@@ -190,7 +192,7 @@ export function settleNodeTextUsage(sqlDb, { userId, apiKeyId, operationId, fing
       sqlDb.exec("ROLLBACK");
       throw new Error(`Cannot settle reservation in ${record.status} state`);
     }
-    if (price.chargeMicros > record.maximum_micros) {
+    if (price.chargeMicros > prepared.maximum.chargeMicros) {
       sqlDb.exec("ROLLBACK");
       throw new Error("Actual cost exceeds reserved maximum");
     }
@@ -242,6 +244,16 @@ export function settleNodeTextUsage(sqlDb, { userId, apiKeyId, operationId, fing
       instruction_and_overhead_tokens: price.instruction_and_overhead_tokens,
       operation_id: operationId,
       balance_usd: balanceUsd,
+      ...(auto && {
+        model: auto.model,
+        selected_model: auto.selectedModel,
+        output_text: auto.outputText,
+        from_language: prepared.settings.fromLanguage,
+        to_language: prepared.settings.toLanguage,
+        stream: false,
+        pricing_mode: prepared.mode,
+        usage: { ...clientUsage, input_tokens: price.billed_input_tokens, output_tokens: completionTokens },
+      }),
     };
 
     sqlDb.prepare(`
@@ -259,9 +271,9 @@ export function settleNodeTextUsage(sqlDb, { userId, apiKeyId, operationId, fing
         timestamp: createdAt,
         projectId: db.projects[0]?.id || "proj_default",
         keyId: apiKeyId || "playground_session",
-        endpoint: source === "api" ? "/v1/chat/completions" : "/api/playground/chat",
+        endpoint: auto ? "/v1/translate" : source === "api" ? "/v1/chat/completions" : "/api/playground/chat",
         model: policy.model,
-        feature: "Text chat completions",
+        feature: auto ? "Text translation" : "Text chat completions",
         method: "POST",
         status: 200,
         processingStatus: "complete",
@@ -291,6 +303,29 @@ export function settleNodeTextUsage(sqlDb, { userId, apiKeyId, operationId, fing
   } catch (err) {
     try { sqlDb.exec("ROLLBACK"); } catch {}
     throw err;
+  }
+}
+
+// Only the owner of an Auto reservation calls this before dispatching translation.
+// Decisions usage is absorbed by LingoFusion and must not produce a receipt or charge.
+export function releaseNodeAutoReservation(sqlDb, { userId, operationId, fingerprint, result }) {
+  if (!fingerprint.startsWith(AUTO_FINGERPRINT_PREFIX)) throw new Error("Not an Auto reservation");
+  sqlDb.exec("BEGIN IMMEDIATE TRANSACTION");
+  try {
+    const record = sqlDb.prepare(
+      "SELECT maximum_micros, status, provider_request_id FROM text_usage_reservations WHERE user_id = ? AND operation_id = ? AND fingerprint = ?",
+    ).get(userId, operationId, fingerprint);
+    if (record?.status !== "reserved" || record.provider_request_id) throw new Error("No unsent Auto translation to release");
+    sqlDb.prepare(
+      "UPDATE users SET balance_usd = ROUND(balance_usd + ?, 6) WHERE id = ?",
+    ).run(record.maximum_micros / 1e6, userId);
+    sqlDb.prepare(
+      "UPDATE text_usage_reservations SET status = 'released', actual_micros = 0, result = ? WHERE user_id = ? AND operation_id = ?",
+    ).run(JSON.stringify(result), userId, operationId);
+    sqlDb.exec("COMMIT");
+  } catch (error) {
+    try { sqlDb.exec("ROLLBACK"); } catch {}
+    throw error;
   }
 }
 

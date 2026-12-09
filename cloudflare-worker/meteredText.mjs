@@ -2,6 +2,8 @@ import { prepareTextRequest, verifyAndPrice } from '../shared/textRequestCore.mj
 import { fetchTextProvider } from '../shared/textProvider.mjs';
 import { TEXT_PRICING_VERSION } from '../shared/textPricing.mjs';
 import { billing } from './billing.mjs';
+import { AUTO_MODEL, AUTO_FAILED, AUTO_FINGERPRINT_PREFIX, AUTO_UNAVAILABLE, isAutoModel,
+  autoQuote, chooseAutoTranslation, prepareAutoTranslation } from '../shared/autoTranslation.mjs';
 export { prepareTextRequest } from '../shared/textRequestCore.mjs';
 
 const hash = async text => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -9,11 +11,29 @@ const hash = async text => [...new Uint8Array(await crypto.subtle.digest('SHA-25
 // CORS/status formatting stays in the worker. This adapter owns dispatch and
 // settlement; callers cannot choose provider IDs, prices or a balance delta.
 export async function meteredText(request, env, auth, respond, quoteOnly = false, context, providerFetch = fetch) {
-  let prepared;
-  try { prepared = prepareTextRequest(await request.json()); }
-  catch (e) { return respond({ error: 'invalid_text_request', message: e.message }, 400); }
-  const { maximum, policy, payload, userTokens } = prepared;
-  if (quoteOnly) return respond({ model: policy.model, pricing_version: TEXT_PRICING_VERSION,
+  const isTranslate = new URL(request.url).pathname === '/v1/translate';
+  const keyFor = policy => policy.provider === 'openrouter' ? env.OPENROUTER_API_KEY : env.OPENAI_API_KEY;
+  let prepared, auto;
+  try {
+    const body = await request.json();
+    if (isAutoModel(body?.model)) {
+      if (!isTranslate && !quoteOnly) throw new Error('Use /v1/translate for LingoFusion Auto');
+      // Quotes are deterministic and never call the router. Keep the same
+      // worst-case ceiling even if a particular deployment has fewer providers.
+      auto = prepareAutoTranslation(body);
+      if (quoteOnly) return respond(autoQuote(auto));
+      // A missing provider must not silently narrow the quality choices.
+      if (!env.OPENAI_API_KEY || [...auto.candidates.values()].some(item => !keyFor(item.policy))) {
+        return respond({ error: AUTO_UNAVAILABLE, message: 'LingoFusion Auto is not configured on this gateway.' }, 503);
+      }
+      prepared = auto.maximumPrepared;
+    } else {
+      prepared = prepareTextRequest(body);
+    }
+  } catch (e) { return respond({ error: 'invalid_text_request', message: e.message }, 400); }
+  if (quoteOnly) {
+    const { maximum, policy, userTokens } = prepared;
+    return respond({ model: policy.model, pricing_version: TEXT_PRICING_VERSION,
     maximum_cost_usd: maximum.cost_usd, maximum_service_fee_usd: 0,
     estimated_input_tokens: prepared.exactInputCount ? prepared.systemTokens + prepared.userTokenUpperBound + prepared.payload.messages.length * 3 + 3 : null,
     input_tokens: maximum.billed_input_tokens, customer_input_tokens: prepared.exactInputCount ? userTokens : null, input_count_is_upper_bound: !policy.conversationInputOnly || !prepared.exactInputCount, instruction_tokens_estimate: prepared.systemTokens, max_completion_tokens: prepared.maxOutput,
@@ -22,38 +42,61 @@ export async function meteredText(request, env, auth, respond, quoteOnly = false
     notice: policy.conversationInputOnly
       ? 'Conversation input and generated output are billed. The system prompt and message framing are excluded.'
       : 'Total input is billed at the published input rate. Output includes reasoning. No additional service fee. Final token charges round up once to six decimal USD places.' });
-  const apiKey = policy.provider === 'openrouter' ? env.OPENROUTER_API_KEY : env.OPENAI_API_KEY;
-  if (!env.BILLING || !env.GIFTS || !apiKey) return respond({ error: 'metered_text_not_configured' }, 503);
+  }
+  if (!env.BILLING || !env.GIFTS || !keyFor(prepared.policy)) return respond({ error: 'metered_text_not_configured' }, 503);
   const operationId = request.headers.get('Idempotency-Key') || crypto.randomUUID();
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(operationId)) return respond({ error: 'invalid_idempotency_key' }, 400);
-  const fingerprint = await hash(JSON.stringify({ pricingVersion: TEXT_PRICING_VERSION, payload, mode: prepared.mode,
-    format: new URL(request.url).pathname === '/v1/translate' ? 'translate' : 'chat' }));
+  const fingerprint = auto
+    ? AUTO_FINGERPRINT_PREFIX + await hash(JSON.stringify(auto.fingerprintInput))
+    : await hash(JSON.stringify({ pricingVersion: TEXT_PRICING_VERSION, payload: prepared.payload, mode: prepared.mode,
+      format: isTranslate ? 'translate' : 'chat' }));
   const identity = { email: auth.email, operationId, fingerprint };
   let held;
-  try { held = await billing(env, { action: 'usageReserve', ...identity, maximumMicros: maximum.chargeMicros }); }
+  try { held = await billing(env, { action: 'usageReserve', ...identity, maximumMicros: prepared.maximum.chargeMicros }); }
   catch (e) { return respond({ error: 'reservation_failed', message: e.message }, /Insufficient/.test(e.message) ? 402 : 409); }
   if (held.replay) {
+    if (auto && held.status === 'released') {
+      return respond({ error: AUTO_FAILED, operation_id: operationId, message: 'No translation was run or charged. Retry with a new Idempotency-Key.' }, 502);
+    }
     if (held.status !== 'settled') return respond({ error: 'request_pending_reconciliation', operation_id: operationId }, 409);
     const usage = { ...held.result.usage, balance_usd: held.balance_usd };
-    if (policy.conversationInputOnly && Number.isSafeInteger(usage.billed_input_tokens)) {
+    if (!auto && prepared.policy.conversationInputOnly && Number.isSafeInteger(usage.billed_input_tokens)) {
       usage.prompt_tokens = usage.billed_input_tokens;
       usage.total_tokens = usage.prompt_tokens + usage.completion_tokens;
     }
     const result = { ...held.result, balance_usd: held.balance_usd, usage,
       billed_usd: held.billedMicros / 1e6, replay: true };
-    if (!payload.stream) return respond(result);
+    if (!prepared.payload.stream) return respond(result);
     const first = { ...result, usage: undefined, choices: [{ index: 0, delta: { content: result.choices?.[0]?.message?.content || '' } }] };
     return new Response(`data: ${JSON.stringify(first)}\n\ndata: ${JSON.stringify({ ...result, choices: [] })}\n\ndata: [DONE]\n\n`, {
       headers: { ...Object.fromEntries(respond({}).headers), 'Content-Type': 'text/event-stream' } });
   }
   const uncertain = () => billing(env, { action: 'usageUncertain', ...identity }).catch(() => {});
+  let selectedModel;
+  if (auto) {
+    try {
+      selectedModel = await chooseAutoTranslation(auto, { apiKey: env.OPENAI_API_KEY, providerFetch });
+      prepared = auto.candidates.get(selectedModel);
+    } catch {
+      try { await billing(env, { action: 'usageReleaseUnsentAuto', ...identity }); }
+      catch { await uncertain(); return respond({ error: 'usage_requires_reconciliation', operation_id: operationId }, 502); }
+      return respond({ error: AUTO_FAILED, operation_id: operationId, message: 'No translation was run or charged. Retry with a new Idempotency-Key.' }, 502);
+    }
+  }
+  const { policy, payload, userTokens } = prepared;
+  const apiKey = keyFor(policy);
   const finish = async data => {
+    if (auto && (typeof data?.choices?.[0]?.message?.content !== 'string'
+      || !data.choices[0].message.content.trim())) throw new Error('Translation provider returned no text');
     const price = verifyAndPrice(prepared, data);
+    if (auto && price.chargeMicros > prepared.maximum.chargeMicros) throw new Error('Usage exceeds the selected model reservation bound');
     const rawUsage = structuredClone(data.usage);
-    const result = { ...data, model: policy.model,
+    const result = { ...data, model: auto ? AUTO_MODEL : policy.model,
+      ...(auto ? { selected_model: selectedModel } : {}),
       from_language: prepared.settings.fromLanguage, to_language: prepared.settings.toLanguage,
-      ...(new URL(request.url).pathname === '/v1/translate' ? { output_text: data.choices?.[0]?.message?.content || '' } : {}),
+      ...(isTranslate ? { output_text: data.choices?.[0]?.message?.content || '' } : {}),
       usage: { ...data.usage, prompt_tokens: price.billed_input_tokens, total_tokens: price.billed_input_tokens + price.completion_tokens,
+        ...(auto ? { input_tokens: price.billed_input_tokens, output_tokens: price.completion_tokens } : {}),
         customer_input_tokens: prepared.exactInputCount ? userTokens : null, instruction_and_overhead_tokens: prepared.exactInputCount ? price.instruction_and_overhead_tokens : null,
         billed_input_tokens: price.billed_input_tokens, prompt_tokens_details: undefined, cost_usd: price.cost_usd, service_fee_usd: price.service_fee_usd,
         token_cost_usd: price.token_cost_usd, web_search_cost_usd: price.web_search_cost_usd ?? 0 },
