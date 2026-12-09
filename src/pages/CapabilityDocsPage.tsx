@@ -1,7 +1,8 @@
 import { ArrowRight, BookOpen, Check, Copy, ExternalLink } from "lucide-react";
 import { useState } from "react";
+import { ModelIcon } from "../components/shared/FormFields";
 import { DiscountBadge, PromoPriceValue } from "../components/PromoPrice";
-import { AUTO_TRANSLATION_BILLING, AUTO_TRANSLATION_CANDIDATES, AUTO_TRANSLATION_ID, AUTO_TRANSLATION_NAME, dubbingModels, imageModels, musicModels, pdfModels, textModels, transcriptionModels, ttsModels } from "../data/pricing";
+import { AUTO_TRANSLATION_BILLING, AUTO_TRANSLATION_CANDIDATES, AUTO_TRANSLATION_ID, AUTO_TRANSLATION_NAME, dubbingModels, imageModels, musicModels, pdfModels, textModels, transcriptionModels, ttsModels, textModelPresentations } from "../data/pricing";
 import { usePromotion } from "../data/promotion";
 
 type Guide = {
@@ -142,7 +143,7 @@ export function CapabilityDocsPage({ page, onNavigate }: { page: string; onNavig
       <article className="min-w-0 max-w-4xl pb-20">
         <header className="border-b border-neutral-200 pb-10 dark:border-neutral-800">
           <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-500"><BookOpen className="h-4 w-4" /> Developer guides <span aria-hidden="true">/</span> {guide.eyebrow}</p>
-          <h1 className="mt-6 text-4xl font-semibold tracking-tight text-neutral-950 dark:text-white sm:text-5xl">{guide.title}</h1>
+          <h1 className="mt-6 flex items-center gap-3 text-4xl font-semibold tracking-tight text-neutral-950 dark:text-white sm:gap-4 sm:text-5xl">{isAuto && <ModelIcon presentation={textModelPresentations[AUTO_TRANSLATION_NAME]} size="catalog" />}<span>{guide.title}</span></h1>
           <p className="mt-4 max-w-2xl text-lg leading-8 text-neutral-600 dark:text-neutral-400">{guide.intro}</p>
           <div className="mt-7 flex flex-wrap gap-3">
             {guide.mode && <button type="button" onClick={() => onNavigate("Playground", { mode: guide.mode!, ...(isAuto ? { model: AUTO_TRANSLATION_ID } : {}) })} className="inline-flex items-center gap-2 rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-700 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200">Try in Playground <ArrowRight className="h-4 w-4" /></button>}

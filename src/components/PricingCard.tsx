@@ -4,6 +4,7 @@ import { DiscountBadge, PromoPriceValue } from "./PromoPrice";
 
 type DisplayTextModel = {
   model: string;
+  icon?: ReactNode;
   input: string;
   output: string;
   originalInput?: string;
@@ -106,7 +107,7 @@ function TextTable({ rows, labels }: { rows: DisplayTextModel[]; labels: Pricing
             <tr key={row.model} className="hover:bg-neutral-50/50 dark:hover:bg-neutral-900/30">
               <td data-label={labels.model} className="px-5 py-3.5">
                 <div className="flex flex-wrap items-center justify-end gap-2 sm:justify-start">
-                  <span className="font-semibold text-neutral-900 dark:text-neutral-100">{row.model}</span>
+                  <span className="inline-flex items-center gap-2 font-semibold text-neutral-900 dark:text-neutral-100">{row.icon}{row.model}</span>
                   {row.recommended && (
                     <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
                       {labels.recommended}

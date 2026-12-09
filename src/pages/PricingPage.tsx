@@ -30,7 +30,7 @@ import { PricingCard } from "../components/PricingCard";
 import type { PricingLabels } from "../components/PricingCard";
 import { BlackFridaySpotlightCard } from "../components/PromoPrice";
 import {
-  ModelIcon,
+  ModelThumb,
   NumberField,
   ReadOnlyField,
   SectionCalculator,
@@ -334,7 +334,7 @@ export function PricingPage({
             unit="Prices per 1M tokens"
             kind="text"
             rows={textPricingMode === "instant"
-              ? [{ model: AUTO_TRANSLATION_NAME, input: "Selected model rate", output: "Selected model rate" }, ...displayedCloudTextModels]
+              ? [{ model: AUTO_TRANSLATION_NAME, icon: <ModelThumb presentation={textModelPresentations[AUTO_TRANSLATION_NAME]} />, input: "Selected model rate", output: "Selected model rate" }, ...displayedCloudTextModels]
               : displayedCloudTextModels}
             labels={pricingLabels}
             headerAction={

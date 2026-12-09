@@ -25,6 +25,7 @@ export type TextModel = {
 export type TextModelPresentation = {
   image: string;
   imageScale?: number;
+  imageClipPath?: string;
   imageFit?: "cover" | "contain";
   capability: string;
   bestFor: string;
@@ -105,8 +106,9 @@ export const webSearchPricing = [
 
 export const textModelPresentations: Record<string, TextModelPresentation> = {
   [AUTO_TRANSLATION_NAME]: {
-    image: "/assets/models/lingofusion-v4.png",
-    imageScale: 1.24,
+    image: "/assets/models/lingofusion-auto.jpg",
+    imageScale: 1.66,
+    imageClipPath: "inset(19.1% 20.7% 21.8% 20.7% round 13.4%)",
     capability: AUTO_TRANSLATION_SUMMARY,
     bestFor: "Translation workloads that vary in difficulty, context, language pair, or terminology.",
     features: ["Developer API only", "Text translation", "Selected-model billing"],
