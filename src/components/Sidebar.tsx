@@ -16,8 +16,10 @@ import {
   Mic,
   PanelLeftClose,
   PanelLeftOpen,
+  Scale,
   Search,
   Settings,
+  Shield,
   Sparkles,
   Terminal,
 } from "lucide-react";
@@ -110,6 +112,8 @@ export function Sidebar({
       { id: "batches", label: "Batches", icon: Layers, targetPage: "API Prices" },
       { id: "docs", label: "Docs", icon: BookOpen, targetPage: "Quickstart" },
       { id: "settings", label: "Settings", icon: Settings, targetPage: "Dashboard", action: "dashboard", dashboardTab: "Overview" },
+      { id: "terms", label: "Terms of Service", icon: Scale, targetPage: "Terms of Service" },
+      { id: "privacy", label: "Privacy Policy", icon: Shield, targetPage: "Privacy Policy" },
     ],
     [],
   );

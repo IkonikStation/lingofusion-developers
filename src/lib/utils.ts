@@ -54,6 +54,8 @@ export function pageFromPath(pathname: string) {
   if (normalized === "/checkout") return "Checkout";
   if (normalized === "/teams") return "Teams";
   if (normalized === "/contact-sales") return "Contact Sales";
+  if (normalized === "/terms" || normalized === "/terms-of-service") return "Terms of Service";
+  if (normalized === "/privacy" || normalized === "/privacy-policy") return "Privacy Policy";
   const documentationSlug = normalized.match(/^\/docs\/([^/]+)$/)?.[1];
   if (documentationSlug) {
     if (documentationSlug === modelSlug(AUTO_TRANSLATION_NAME)) return AUTO_TRANSLATION_NAME;

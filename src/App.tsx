@@ -39,12 +39,16 @@ import { ModelDetailPage } from "./pages/ModelDetailPage";
 import { ModelsPage } from "./pages/ModelsPage";
 import { PlaygroundPage } from "./pages/PlaygroundPage";
 import { PricingPage } from "./pages/PricingPage";
+import { PrivacyPolicyPage } from "./pages/PrivacyPolicyPage";
 import { TeamsPage } from "./pages/TeamsPage";
+import { TermsOfServicePage } from "./pages/TermsOfServicePage";
 
 const searchItems = Array.from(
   new Set([
     "API Prices",
     "Subscription Prices",
+    "Terms of Service",
+    "Privacy Policy",
     ...Object.keys(pageSummaries),
     ...latestModels,
     ...textModels.map((model) => model.model),
@@ -165,6 +169,10 @@ export default function App() {
         ? "/teams"
         : nextPage === "Contact Sales"
         ? "/contact-sales"
+        : nextPage === "Terms of Service"
+        ? "/terms"
+        : nextPage === "Privacy Policy"
+        ? "/privacy"
         : documentationPages.includes(nextPage)
         ? `/docs/${modelSlug(nextPage)}`
         : nextPage === AUTO_TRANSLATION_NAME || textModels.some((model) => model.model === nextPage)
@@ -244,6 +252,10 @@ export default function App() {
         ? "Compare LingoFusion Free, Pro, Ultra, and Teams subscription plans for consumer translation and Advanced TTS."
         : activePage === "Pricing"
         ? "LingoFusion API pricing for text, speech, transcription, dubbing, image, PDF, and music models."
+        : activePage === "Terms of Service"
+        ? "LingoFusion Terms of Service governing desktop applications, mobile applications, websites, developer APIs, models, and associated services."
+        : activePage === "Privacy Policy"
+        ? "LingoFusion Privacy Policy summarizing local-first storage, processing, retention, and user privacy rights."
         : pageSummaries[activePage] ?? pageSummaries.Overview;
 
     let meta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
@@ -384,12 +396,14 @@ export default function App() {
 
         <main id="main-content" className="site-main min-w-0 flex-1 overflow-hidden px-4 py-6 sm:px-8 sm:py-10 lg:px-12">
           <CreditOfferBanner userId={currentUser.id} onSignIn={() => setAuthModalOpen(true)} onClaim={() => void refreshLiveBalance()} />
-          <div className="mx-auto mb-6 max-w-7xl">
-            <BlackFridayBanner
-              showCta={activePage !== "Pricing"}
-              onViewPricing={() => navigate("Pricing")}
-            />
-          </div>
+          {activePage !== "Terms of Service" && activePage !== "Privacy Policy" && (
+            <div className="mx-auto mb-6 max-w-7xl">
+              <BlackFridayBanner
+                showCta={activePage !== "Pricing"}
+                onViewPricing={() => navigate("Pricing")}
+              />
+            </div>
+          )}
           {isSubscriptionPage ? (
             <AppSubscriptionGuide onApiPrices={() => navigate("API Prices")} />
           ) : (
@@ -421,6 +435,10 @@ export default function App() {
                   <TeamsPage onNavigate={navigate} />
                 ) : activePage === "Contact Sales" ? (
                   <ContactSalesPage onNavigate={navigate} />
+                ) : activePage === "Terms of Service" ? (
+                  <TermsOfServicePage onNavigate={navigate} />
+                ) : activePage === "Privacy Policy" ? (
+                  <PrivacyPolicyPage onNavigate={navigate} />
                 ) : activePage === AUTO_TRANSLATION_NAME || textModels.some((model) => model.model === activePage) ? (
                   <ModelDetailPage
                     modelName={activePage}
@@ -473,6 +491,40 @@ export default function App() {
               )}
             </div>
           )}
+
+          <footer className="mx-auto mt-16 max-w-7xl border-t border-neutral-200/80 pt-6 pb-4 text-xs text-neutral-500 dark:border-white/[0.08] dark:text-neutral-400">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <span>&copy; 2026 LingoFusion. All rights reserved.</span>
+              <div className="flex items-center gap-5">
+                <a
+                  href={withBasePath("/terms")}
+                  onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                    event.preventDefault();
+                    navigate("Terms of Service");
+                  }}
+                  className={`transition hover:text-neutral-950 dark:hover:text-white ${
+                    activePage === "Terms of Service" ? "font-semibold text-neutral-950 dark:text-white" : ""
+                  }`}
+                >
+                  Terms of Service
+                </a>
+                <a
+                  href={withBasePath("/privacy")}
+                  onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                    event.preventDefault();
+                    navigate("Privacy Policy");
+                  }}
+                  className={`transition hover:text-neutral-950 dark:hover:text-white ${
+                    activePage === "Privacy Policy" ? "font-semibold text-neutral-950 dark:text-white" : ""
+                  }`}
+                >
+                  Privacy Policy
+                </a>
+              </div>
+            </div>
+          </footer>
         </main>
       </div>
 
@@ -492,6 +544,7 @@ export default function App() {
       <AuthModal
         isOpen={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
+        onNavigate={navigate}
         onSuccess={(user) => {
           void refreshLiveBalance();
           setToast(`Signed in with ${user.provider.charAt(0).toUpperCase() + user.provider.slice(1)}: ${user.email}`);

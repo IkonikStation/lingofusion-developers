@@ -2,6 +2,7 @@ import { Apple, Loader2, ShieldCheck, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { AuthConfig, AuthUser } from "../data/auth";
 import { loadAuthConfig, signInWithApple, signInWithGoogleCredential } from "../data/auth";
+import { withBasePath } from "../lib/utils";
 
 declare global {
   interface Window {
@@ -24,6 +25,7 @@ type AuthModalProps = {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: (user: AuthUser) => void;
+  onNavigate?: (page: string) => void;
 };
 
 function waitForGoogleSdk(timeoutMs = 8000): Promise<boolean> {
@@ -38,7 +40,7 @@ function waitForGoogleSdk(timeoutMs = 8000): Promise<boolean> {
   });
 }
 
-export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
+export function AuthModal({ isOpen, onClose, onSuccess, onNavigate }: AuthModalProps) {
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -213,6 +215,36 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
             <span>We never see your password.</span>
           </div>
+
+          <p className="mt-3 text-center text-[11px] leading-relaxed text-neutral-400 dark:text-neutral-500">
+            By continuing, you agree to our{" "}
+            <a
+              href={withBasePath("/terms")}
+              onClick={(event) => {
+                if (!onNavigate || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                event.preventDefault();
+                onClose();
+                onNavigate("Terms of Service");
+              }}
+              className="underline underline-offset-2 transition hover:text-neutral-700 dark:hover:text-neutral-300"
+            >
+              Terms of Service
+            </a>{" "}
+            and{" "}
+            <a
+              href={withBasePath("/privacy")}
+              onClick={(event) => {
+                if (!onNavigate || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                event.preventDefault();
+                onClose();
+                onNavigate("Privacy Policy");
+              }}
+              className="underline underline-offset-2 transition hover:text-neutral-700 dark:hover:text-neutral-300"
+            >
+              Privacy Policy
+            </a>
+            .
+          </p>
         </div>
       </div>
     </div>
