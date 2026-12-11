@@ -155,7 +155,7 @@ export const defaultBrowserModelPricing: ModelPricingRecord[] = [
   { id: "Ask LingoFusion", model_id: "Ask LingoFusion", object: "model", provider: "lingofusion", upstream_model_name: "gpt-6-luna", input_per_million: 2.0, output_per_million: 5.0, is_active: true },
   { id: "LingoFusion Decisions", model_id: "LingoFusion Decisions", object: "model", provider: "lingofusion", upstream_model_name: "gpt-6-luna", input_per_million: 0.25, output_per_million: 0.0, is_active: true },
   { id: "ExplainFusion", model_id: "ExplainFusion", object: "model", provider: "lingofusion", upstream_model_name: "gpt-6-luna", input_per_million: 2.0, output_per_million: 0.5, is_active: true },
-  { id: "LingoFusion Ultra", model_id: "LingoFusion Ultra", object: "model", provider: "lingofusion", upstream_model_name: "gpt-6.2-astra", input_per_million: 20.0, output_per_million: 120.0, is_active: true },
+  { id: "LingoFusion Ultra", model_id: "LingoFusion Ultra", object: "model", provider: "lingofusion", upstream_model_name: "gpt-6.3-astra", input_per_million: 20.0, output_per_million: 120.0, is_active: true },
 ];
 
 export function getWebSearchCallRateUsd(modelName: string): number {
@@ -259,8 +259,8 @@ export function resolveBackendModelRouting(
   }
   if (name === "LingoFusion Ultra") {
     return {
-      upstreamModel: "gpt-6.2-astra",
-      displayModel: "GPT-6.2 Astra",
+      upstreamModel: "gpt-6.3-astra",
+      displayModel: "GPT-6.3 Astra",
       reasoning: "pro" as const,
       reasoningEffort: (maxEnabled ? "max" : "high") as "high" | "max",
       webSearch: false,

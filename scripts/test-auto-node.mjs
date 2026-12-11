@@ -49,7 +49,7 @@ globalThis.fetch = async (url, options) => {
   if (endpoint.pathname === '/api/v1/chat/completions' || endpoint.pathname === '/v1/chat/completions') {
     const spark = endpoint.hostname === 'openrouter.ai';
     const payload = JSON.parse(options.body);
-    const model = spark ? 'qwen/qwen3.7-flash' : 'gpt-6.2-astra';
+    const model = spark ? 'qwen/qwen3.7-flash' : 'gpt-6.3-astra';
     assert.equal(payload.model, model);
     assert.equal(options.headers.authorization, `Bearer ${spark ? 'mock-spark-translation' : 'mock-decisions-and-translation'}`);
     assert.equal(payload.stream, false);
