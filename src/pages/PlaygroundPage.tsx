@@ -1,4 +1,5 @@
-import { completedMusicUrl, toggleMusicPlayback } from "../../shared/musicPlayback.mjs";
+import { MusicPlayer } from "../components/MusicPlayer";
+import { completedMusicUrl, streamingMusicUrl } from "../../shared/musicPlayback.mjs";
 import { ChallengeLauncher } from '../components/Challenge';
 import { AskLingoFusionPanel } from "../components/AskLingoFusionPanel";
 import { DecisionsPanel } from "../components/DecisionsPanel";
@@ -446,16 +447,8 @@ export function PlaygroundPage({
   const [musicInstrumental, setMusicInstrumental] = useState<boolean>(false);
   const [musicAudioUrl, setMusicAudioUrl] = useState<string | null>(null);
   const [musicRunning, setMusicRunning] = useState<boolean>(false);
-  const [musicPlaying, setMusicPlaying] = useState<boolean>(false);
-  const [musicStreaming, setMusicStreaming] = useState<boolean>(false);
+  const [musicStreamUrl, setMusicStreamUrl] = useState<string | null>(null);
   const [musicElapsedSeconds, setMusicElapsedSeconds] = useState<number>(0);
-  const musicAudioRef = useRef<HTMLAudioElement | null>(null);
-  const [musicRun, setMusicRun] = useState<{
-    id: string;
-    model: string;
-    durationSeconds: number;
-    costUsd: number;
-  } | null>(null);
 
   useEffect(() => {
     if (!musicRunning) {
@@ -1513,11 +1506,8 @@ export function PlaygroundPage({
     }
     setErrorBanner(null);
     setMusicRunning(true);
-    setMusicStreaming(false);
-    musicAudioRef.current?.pause();
-    setMusicPlaying(false);
+    setMusicStreamUrl(null);
     setMusicAudioUrl(null);
-    setMusicRun(null);
 
     const runId = `music-${Date.now()}`;
     const payload = {
@@ -1557,7 +1547,7 @@ export function PlaygroundPage({
         throw new Error(msg);
       }
 
-      let data = await res.json();
+      const data = await res.json();
       const taskId = String(data.id || data.task_id || runId);
 
       // Charge $0.10 from user balance upon starting generation
@@ -1572,28 +1562,35 @@ export function PlaygroundPage({
         updateBalance(remaining);
       }
 
-      setMusicRun({
-        id: taskId,
-        model: selectedMusicModel,
-        durationSeconds: musicDurationSeconds,
-        costUsd: songCost,
-      });
-
-      // Only attach the finished, replayable track. Never swap a playing
-      // temporary stream for another source when generation completes.
+      // Keep the first preview URL stable, even if subsequent polls rotate it.
+      let preview = streamingMusicUrl(data);
+      setMusicStreamUrl(preview);
       const pollStart = Date.now();
       let completedUrl = completedMusicUrl(data);
+      let retries = 0;
       while (!completedUrl && Date.now() - pollStart < 360000) {
-        await new Promise((resolve) => setTimeout(resolve, 2000));
+        const interval = !preview && Date.now() - pollStart < 30000 ? 1000 : 2000;
+        await new Promise(resolve => setTimeout(resolve, retries ? Math.min(8000, 1000 * 2 ** retries) : interval));
         const pollRes = await fetch(`${gatewayUrl}/api/playground/music?id=${encodeURIComponent(taskId)}`, {
           headers: musicHeaders,
           cache: "no-store",
-        });
-        if (pollRes.ok) {
-          completedUrl = completedMusicUrl(await pollRes.json());
-        } else if (pollRes.status !== 404) {
-          const errData = await pollRes.json().catch(() => ({}));
-          throw new Error(errData?.message || `Polling failed (HTTP ${pollRes.status})`);
+        }).catch(() => null);
+        // A dropped status request shouldn't tear down healthy playback.
+        if (!pollRes) {
+          if (++retries <= 4) continue;
+          throw new Error("Unable to check music generation. Check your connection.");
+        }
+        const result = await pollRes.json().catch(() => null);
+        if (pollRes.status === 404) continue;
+        if (!pollRes.ok || !result) {
+          if (result?.status !== "failed" && (!result || pollRes.status === 429 || pollRes.status >= 500) && ++retries <= 4) continue;
+          throw new Error(result?.message || result?.error || `Polling failed (HTTP ${pollRes.status})`);
+        }
+        retries = 0;
+        completedUrl = completedMusicUrl(result);
+        if (!preview) {
+          preview = streamingMusicUrl(result);
+          if (preview) setMusicStreamUrl(preview);
         }
       }
       if (!completedUrl) throw new Error("Music generation timed out. Please try again.");
@@ -1601,6 +1598,7 @@ export function PlaygroundPage({
 
       await loadModelsAndState();
     } catch (err) {
+      setMusicStreamUrl(null);
       const message = err instanceof Error ? err.message : "Music generation failed";
       if (message.toLowerCase().includes("insufficient") || message.toLowerCase().includes("deposit")) {
         setInsufficientModalOpen(true);
@@ -1609,7 +1607,6 @@ export function PlaygroundPage({
       }
     } finally {
       setMusicRunning(false);
-      setMusicStreaming(false);
     }
   };
 
@@ -3437,8 +3434,10 @@ export function PlaygroundPage({
                         onClick={() => {
                           setUserInput("");
                           setMusicLyrics("");
-                          setMusicAudioUrl(null);
-                          setMusicRun(null);
+                          if (!musicRunning) {
+                            setMusicAudioUrl(null);
+                            setMusicStreamUrl(null);
+                          }
                         }}
                         className="inline-flex items-center gap-1 text-[11px] text-neutral-500 hover:text-neutral-900 dark:hover:text-white"
                       >
@@ -3505,86 +3504,8 @@ export function PlaygroundPage({
                   className="flex min-h-[14rem] flex-1 flex-col justify-between"
                 >
                   <div className="flex flex-1 flex-col items-center justify-center gap-4 py-8">
-                    {musicAudioUrl ? (
-                      <div className="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-neutral-900">
-                        <div className="mb-4 flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <Music className="h-4 w-4 text-purple-600 dark:text-purple-400" />
-                            <span className="text-xs font-semibold text-neutral-900 dark:text-white">
-                              Music audio
-                            </span>
-                            {musicStreaming && (
-                              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
-                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                Live Streaming
-                              </span>
-                            )}
-                          </div>
-                          {musicStreaming && musicRunning ? (
-                            <span className="font-mono text-[11px] text-purple-600 dark:text-purple-400">
-                              Generating {Math.floor(musicElapsedSeconds / 60)}:{(musicElapsedSeconds % 60).toString().padStart(2, "0")}…
-                            </span>
-                          ) : musicRun ? (
-                            <span className="font-mono text-[11px] text-neutral-500 dark:text-neutral-400">
-                              {musicRun.durationSeconds}s track
-                            </span>
-                          ) : null}
-                        </div>
-
-                        {musicStreaming && musicRunning && (
-                          <div className="mb-3 flex items-center gap-2 rounded-xl bg-purple-50/70 px-3 py-2 text-xs text-purple-800 dark:bg-purple-950/40 dark:text-purple-200">
-                            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-purple-600 dark:text-purple-400" />
-                            <span>
-                              Listening in real-time as the track continues generating…
-                            </span>
-                          </div>
-                        )}
-
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (!musicAudioRef.current) return;
-                              void toggleMusicPlayback(musicAudioRef.current).catch(() => {
-                                setMusicPlaying(false);
-                                setErrorBanner("Unable to play this song. Try Listen again.");
-                              });
-                            }}
-                            data-testid="playground-music-play-toggle-btn"
-                            className="pressable inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-neutral-950 px-5 text-xs font-semibold text-white shadow-xs transition hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
-                          >
-                            {musicPlaying ? (
-                              <>
-                                <Square className="h-3.5 w-3.5 fill-current" />
-                                Pause
-                              </>
-                            ) : (
-                              <>
-                                <Play className="h-3.5 w-3.5 fill-current" />
-                                Listen
-                              </>
-                            )}
-                          </button>
-
-                          <audio
-                            ref={musicAudioRef}
-                            src={musicAudioUrl}
-                            controls
-                            autoPlay
-                            preload="auto"
-                            onLoadedMetadata={(event) => {
-                              const duration = event.currentTarget.duration;
-                              if (Number.isFinite(duration)) setMusicRun((run) => run ? { ...run, durationSeconds: Math.round(duration) } : run);
-                            }}
-                            onError={() => { setMusicPlaying(false); setErrorBanner("The song could not be loaded. Try Listen again or download the audio."); }}
-                            onPlay={() => setMusicPlaying(true)}
-                            onPause={() => setMusicPlaying(false)}
-                            onEnded={() => setMusicPlaying(false)}
-                            className="h-11 w-full min-w-0 flex-1"
-                            data-testid="playground-music-audio-player"
-                          />
-                        </div>
-                      </div>
+                    {musicStreamUrl || musicAudioUrl ? (
+                      <MusicPlayer preview={musicStreamUrl} finished={musicAudioUrl} />
                     ) : musicRunning ? (
                       <div className="flex flex-col items-center gap-3.5 text-center px-4 max-w-sm py-4">
                         <div className="relative flex items-center justify-center">

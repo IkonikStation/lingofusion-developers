@@ -1,4 +1,3 @@
-// Temporary generation streams can terminate early and are not replayable.
 export function completedMusicUrl(result) {
   if (result?.status === "failed") {
     throw new Error(result.error || "Music generation failed upstream");
@@ -14,4 +13,15 @@ export async function toggleMusicPlayback(audio) {
   }
   if (audio.ended) audio.currentTime = 0;
   await audio.play();
+}
+
+export function streamingMusicUrl(result) {
+  if (result?.status !== "streaming") return null;
+  const url = result.stream_url || result.audio_url;
+  return typeof url === "string" && url.trim() ? url : null;
+}
+
+export function availableMusicSeconds(audio) {
+  const { buffered, currentTime } = audio;
+  return Math.max(currentTime, buffered.length ? buffered.end(buffered.length - 1) : 0);
 }
