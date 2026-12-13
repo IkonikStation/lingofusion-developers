@@ -1,3 +1,4 @@
+import { SEARCH_FEE_MICROS } from "../../shared/webTranslation.mjs";
 import { waitForDubbing } from "./dubbingApi";
 import { dubbingModels, musicModels, resolveImageModel, textModelsByPricingMode } from "./pricing";
 import type { TextPricingMode } from "./pricing";
@@ -158,11 +159,8 @@ export const defaultBrowserModelPricing: ModelPricingRecord[] = [
   { id: "LingoFusion Ultra", model_id: "LingoFusion Ultra", object: "model", provider: "lingofusion", upstream_model_name: "gpt-6.3-astra", input_per_million: 20.0, output_per_million: 120.0, is_active: true },
 ];
 
-export function getWebSearchCallRateUsd(modelName: string): number {
-  const name = String(modelName || "LingoFusion").trim();
-  if (name === "LingoFusion Pro") return 0.04;
-  if (name === "LingoFusion Ultra") return 0.15;
-  return 0.015;
+export function getWebSearchCallRateUsd() {
+  return SEARCH_FEE_MICROS / 1e6;
 }
 
 export function resolveBackendModelRouting(
@@ -194,7 +192,7 @@ export function resolveBackendModelRouting(
   if (webSearchEnabled) {
     if (!["LingoFusion", "LingoFusion Pro", "LingoFusion Ultra"].includes(name)) throw new Error("Terminology lookup is available on LingoFusion, Pro and Ultra.");
     const selected = resolveBackendModelRouting(name, { ...options, allow_web_search: false, web_search: false });
-    return { ...selected, webSearch: true, webSearchCallFeeUsd: getWebSearchCallRateUsd(name) };
+    return { ...selected, webSearch: true, webSearchCallFeeUsd: getWebSearchCallRateUsd() };
   }
 
   if (name === "LingoFusion Spark") {

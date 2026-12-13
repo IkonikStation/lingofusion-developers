@@ -382,7 +382,7 @@ export function PricingPage({
             <table className="w-full text-left text-xs">
               <thead className="border-b border-neutral-200 bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900/50">
                 <tr>
-                  <th className="px-5 py-3 font-medium text-neutral-600 dark:text-neutral-400">Model</th>
+                  <th className="px-5 py-3 font-medium text-neutral-600 dark:text-neutral-400">Tool</th>
                   <th className="px-5 py-3 font-medium text-neutral-600 dark:text-neutral-400">Price per call</th>
                 </tr>
               </thead>

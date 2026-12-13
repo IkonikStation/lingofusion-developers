@@ -1,7 +1,7 @@
 import { Tiktoken } from 'js-tiktoken/lite';
 import ranks from 'js-tiktoken/ranks/o200k_base';
 import { ASK_LINGOFUSION_PROMPT } from './askLingoFusionPrompt.mjs';
-import { SEARCH_FEES, SEARCH_CONTEXT_BOUND, LOOKUP_POLICY } from './webTranslation.mjs';
+import { SEARCH_MODELS, SEARCH_FEE_MICROS, SEARCH_CONTEXT_BOUND, LOOKUP_POLICY } from './webTranslation.mjs';
 import { buildPromptMessages } from './promptMessages.mjs';
 import { TEXT_PRICING_VERSION, textPricePolicy, priceTextUsage, resolveEffectivePolicy } from './textPricing.mjs';
 
@@ -24,7 +24,7 @@ export function prepareTextRequest(body, count = byteBound, exact = false, nowMs
   if (mode === 'ultrafast' && !['LingoFusion Pro', 'LingoFusion Ultra'].includes(policy.model)) throw new Error('Ultrafast is only available for Pro and Ultra');
   if (body.tools || body.tool_choice) throw new Error('Client-defined tools are unavailable');
   const webSearch = Boolean(body.allow_web_search || body.web_search);
-  if (webSearch && (!SEARCH_FEES[policy.model] || mode !== 'default')) throw new Error('Optional terminology lookup is available on LingoFusion, Pro and Ultra at Standard speed');
+  if (webSearch && (!SEARCH_MODELS.includes(policy.model) || mode !== 'default')) throw new Error('Optional terminology lookup is available on LingoFusion, Pro and Ultra at Standard speed');
   if (body.n !== undefined && body.n !== 1) throw new Error('One completion per request is supported');
   const messages = (Array.isArray(body.messages) ? body.messages : []).filter(m => !['system', 'developer'].includes(m?.role));
   if (!messages.length || messages.some(m => !['user', 'assistant'].includes(m?.role) || typeof m.content !== 'string')) throw new Error('Text user/assistant messages are required');
@@ -58,7 +58,7 @@ export function prepareTextRequest(body, count = byteBound, exact = false, nowMs
   // Lock in effective retail pricing (including any active promotion) at request acceptance time (UTC).
   const effectivePolicy = resolveEffectivePolicy(basePolicy, { nowMs: acceptedAtMs, mode, longContext });
   const maximum = priceTextUsage({ policy: effectivePolicy, userTokens, outputTokens: maxOutput, rawInputTokens: rawMaximum, ...(cacheWritesEnabled ? {} : { cacheWriteTokens: 0 }), mode, longContext });
-  if (webSearch) { maximum.chargeMicros += SEARCH_FEES[policy.model]; maximum.cost_usd = maximum.chargeMicros / 1e6; }
+  if (webSearch) { maximum.chargeMicros += SEARCH_FEE_MICROS; maximum.cost_usd = maximum.chargeMicros / 1e6; }
   // Do not silently add a fee or change a published price to cover a mode
   // whose input/output rates cannot cover the conservative provider rates.
   const retailMultiplier = mode === 'fast' ? 1.5 : mode === 'ultrafast' ? 6 : 1;
@@ -80,7 +80,7 @@ export function prepareTextRequest(body, count = byteBound, exact = false, nowMs
     if (!Number.isFinite(body.temperature) || body.temperature < 0 || body.temperature > 2) throw new Error('Temperature must be between 0 and 2');
     payload.temperature = body.temperature;
   }
-  return { cacheWritesEnabled, webSearch, searchFeeMicros: webSearch ? SEARCH_FEES[policy.model] : 0, exactInputCount: exact, userTokenUpperBound, policy: effectivePolicy, promotion: effectivePolicy.promotion, acceptedAtMs, acceptedAt: new Date(acceptedAtMs).toISOString(), mode, pricingVersion: TEXT_PRICING_VERSION, userTokens, systemTokens, system, rawMaximum, maxOutput, longContext, maximum, payload, settings };
+  return { cacheWritesEnabled, webSearch, searchFeeMicros: webSearch ? SEARCH_FEE_MICROS : 0, exactInputCount: exact, userTokenUpperBound, policy: effectivePolicy, promotion: effectivePolicy.promotion, acceptedAtMs, acceptedAt: new Date(acceptedAtMs).toISOString(), mode, pricingVersion: TEXT_PRICING_VERSION, userTokens, systemTokens, system, rawMaximum, maxOutput, longContext, maximum, payload, settings };
 }
 
 export function verifyAndPrice(prepared, data) {

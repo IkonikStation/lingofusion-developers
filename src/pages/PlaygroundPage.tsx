@@ -1130,7 +1130,7 @@ export function PlaygroundPage({
                 accumulatedText += deltaContent;
                 completionTokens = countTokens(accumulatedText);
                 const multiplier = effectiveSpeedMode === "ultrafast" ? 6 : effectiveSpeedMode === "fast" ? 1.5 : 1;
-                const liveCost = Math.ceil((promptTokens * activeModel.input_per_million + completionTokens * activeModel.output_per_million) * multiplier) / 1e6 + liveSearchCalls * getWebSearchCallRateUsd(activeModel.model_id);
+                const liveCost = Math.ceil((promptTokens * activeModel.input_per_million + completionTokens * activeModel.output_per_million) * multiplier) / 1e6 + liveSearchCalls * getWebSearchCallRateUsd();
                 setTranslatedOutput(accumulatedText);
                 setLatestRun({
                   ...initialRun,
@@ -2937,12 +2937,12 @@ export function PlaygroundPage({
                         <>
                       <SwitchRow
                         icon={Globe}
-                        label="Allow web search"
+                        label="LingoFusion Web Search"
                         checked={allowWebSearch}
                         onChange={(enabled) => { setAllowWebSearch(enabled); if (enabled) setSpeedMode("default"); }}
                         testId="playground-web-search-toggle"
                       />
-                          <p className="px-2.5 text-[11px] leading-5 text-neutral-500">Optional term lookup only. Up to one search at ${getWebSearchCallRateUsd(activeModel.model_id).toFixed(3)} per search, plus token usage. No search fee if no lookup runs.</p>
+                          <p className="px-2.5 text-[11px] leading-5 text-neutral-500">Up to one optional terminology lookup at ${getWebSearchCallRateUsd().toFixed(2)} per call, plus token usage. No search fee if no lookup runs.</p>
                         </>
                       )}
                       {activeModel.model_id === "LingoFusion Pro" && (

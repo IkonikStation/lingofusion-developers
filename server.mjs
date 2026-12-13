@@ -1,3 +1,4 @@
+import { SEARCH_FEE_MICROS } from "./shared/webTranslation.mjs";
 import { IMAGE_TRANSLATION_MODEL } from "./shared/imageTranslation.mjs";
 import { BILLING_POLICY, STRIPE_API_VERSION, depositQuote, requireUsd, subscriptionQuote, assertSession, assertCharge, netCreditCents, retrieveCheckout } from "./shared/billing.mjs";
 import { dubbingRequest } from "./cloudflare-worker/dubbing.mjs";
@@ -207,11 +208,8 @@ export function calculateTokenCostUsd(promptTokens, completionTokens, inputPerMi
   return Number(cost.toFixed(6));
 }
 
-export function getWebSearchCallRateUsd(modelName) {
-  const name = String(modelName || "LingoFusion").trim();
-  if (name === "LingoFusion Pro") return 0.04;
-  if (name === "LingoFusion Ultra") return 0.15;
-  return 0.015;
+export function getWebSearchCallRateUsd() {
+  return SEARCH_FEE_MICROS / 1e6;
 }
 
 function getDefaultUser() {
@@ -538,7 +536,7 @@ export function resolveBackendModelRouting(modelName, options = {}) {
       reasoning: undefined,
       reasoningEffort: undefined,
       webSearch: true,
-      webSearchCallFeeUsd: getWebSearchCallRateUsd(name),
+      webSearchCallFeeUsd: getWebSearchCallRateUsd(),
     };
   }
 

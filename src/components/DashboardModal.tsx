@@ -1660,9 +1660,9 @@ export function DashboardModal({
                       headers={["Model", "Input / 1M", "Output / 1M"]}
                       rows={data.models.map((model) => [model.model, dollars(model.input), dollars(model.output)])}
                     />
-                    <h3 className="mt-6 text-sm font-semibold text-neutral-950 dark:text-neutral-100">Web search deployment rates</h3>
+                    <h3 className="mt-6 text-sm font-semibold text-neutral-950 dark:text-neutral-100">Web search</h3>
                     <Table
-                      headers={["Model", "Web search / call"]}
+                      headers={["Tool", "Price per call"]}
                       rows={webSearchPricing.map(({ model, priceUsd }) => [model, `$${priceUsd}`])}
                     />
                   </Panel>

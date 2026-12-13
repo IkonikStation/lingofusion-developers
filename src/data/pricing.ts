@@ -1,3 +1,4 @@
+import { SEARCH_FEE_MICROS } from "../../shared/webTranslation.mjs";
 import { IMAGE_TRANSLATION_MODEL } from "../../shared/imageTranslation.mjs";
 import { VOICE_FLASH_LITE_NAME, VOICE_FLASH_LITE_PRICE } from "../../shared/voiceFlashLite.mjs";
 
@@ -98,9 +99,7 @@ export const textModelsByPricingMode: Record<TextPricingMode, TextModel[]> = {
 };
 
 export const webSearchPricing = [
-  { model: "LingoFusion", priceUsd: 0.015 },
-  { model: "LingoFusion Pro", priceUsd: 0.04 },
-  { model: "LingoFusion Ultra", priceUsd: 0.15 },
+  { model: "LingoFusion Web Search", priceUsd: SEARCH_FEE_MICROS / 1e6 },
 ] as const;
 
 export const textModelPresentations: Record<string, TextModelPresentation> = {
