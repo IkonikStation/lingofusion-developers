@@ -80,7 +80,6 @@ import {
 
 type TranslationRun = {
   webSearchCalls?: number;
-  webSearchStatus?: string;
   webSearchCostUsd?: number;
   webSearchSources?: Array<{url:string; title:string}>;
   serviceFeeUsd?: number;
@@ -178,14 +177,14 @@ async function callApi<T>(path: string, options?: RequestInit): Promise<T> {
 function TranslationCost({ run }: { run: TranslationRun }) {
   const calls = run.webSearchCalls ?? 0;
   const searchCost = run.webSearchCostUsd ?? calls * getWebSearchCallRateUsd();
-  const showSearch = calls > 0 || Boolean(run.webSearchStatus && run.webSearchStatus !== "searching");
+  const showSearch = searchCost > 0;
   // The retail total already includes the search fee.
   const tokenCost = Math.max(0, run.costUsd - searchCost);
   return (
-    <>
-      {run.streaming || run.aborted ? "Estimated Token Cost" : "Token Cost"}: ${formatCostBadge(tokenCost)}
-      {showSearch && <span data-testid="search-charge"> · Web Search Cost: ${searchCost.toFixed(2)}</span>}
-    </>
+    <span dir="ltr" className="inline-flex flex-wrap justify-end gap-x-1">
+      {showSearch && <span className="whitespace-nowrap" data-testid="search-charge">Web Search Cost: ${searchCost.toFixed(2)} ·{" "}</span>}
+      <span className="whitespace-nowrap">{run.streaming || run.aborted ? "Estimated Token Cost" : "Token Cost"}: ${formatCostBadge(tokenCost)}</span>
+    </span>
   );
 }
 
@@ -1015,7 +1014,6 @@ export function PlaygroundPage({
           model: string;
           provider?: string;
           web_search_calls?: number;
-          web_search_status?: string;
           web_search_sources?: Array<{url:string;title:string}>;
           choices: Array<{ message: { content: string } }>;
           usage: {
@@ -1041,7 +1039,6 @@ export function PlaygroundPage({
           ...initialRun,
           outputText: fullContent,
           webSearchCalls: response.web_search_calls,
-          webSearchStatus: response.web_search_status,
           webSearchCostUsd: response.usage.web_search_cost_usd,
           webSearchSources: response.web_search_sources,
           promptTokens: pTokens,
@@ -1120,7 +1117,6 @@ export function PlaygroundPage({
       let completionTokens = 0;
       let reasoningTokens = 0;
       let liveSearchCalls = 0;
-      let searchStatus: string | undefined;
       let searchCostUsd: number | undefined;
       let finalWebSearchSources: Array<{url:string;title:string}> = [];
       let finalCostUsd: number | undefined;
@@ -1148,7 +1144,6 @@ export function PlaygroundPage({
                   : "Persistent mode ended before the translation was complete. Check the output and usage.");
               }
               if (Number.isSafeInteger(parsed.web_search_calls) && parsed.web_search_calls >= 0) liveSearchCalls = parsed.web_search_calls;
-              if (typeof parsed.web_search_status === "string") searchStatus = parsed.web_search_status;
               const deltaContent = parsed.choices?.[0]?.delta?.content;
               if (typeof deltaContent === "string" && deltaContent.length > 0) {
                 accumulatedText += deltaContent;
@@ -1161,7 +1156,6 @@ export function PlaygroundPage({
                 setLatestRun({
                   ...initialRun,
                   webSearchCalls: liveSearchCalls,
-                  webSearchStatus: searchStatus,
                   outputText: accumulatedText,
                   promptTokens,
                   completionTokens,
@@ -1221,7 +1215,6 @@ export function PlaygroundPage({
         ...initialRun,
         outputText: accumulatedText,
         webSearchCalls: liveSearchCalls,
-        webSearchStatus: searchStatus,
         webSearchCostUsd: searchCostUsd,
         webSearchSources: finalWebSearchSources,
         promptTokens,
@@ -1295,7 +1288,6 @@ export function PlaygroundPage({
       if (result.to_language) setToLanguage(result.to_language);
       setLatestRun({ id: result.id, model: result.model, selectedModel, fromLanguage: result.from_language || fromLanguage, toLanguage: result.to_language || toLanguage,
         webSearchCalls: result.web_search_calls,
-        webSearchStatus: result.web_search_status,
         webSearchCostUsd: usage.web_search_cost_usd,
         webSearchSources: result.web_search_sources, inputText: userInput, outputText: output, promptTokens: pTokens,
         completionTokens: cTokens, costUsd: data.cost_usd,
@@ -3111,7 +3103,7 @@ export function PlaygroundPage({
               )}
             </div>
           </div>
-              {mode === "text" && latestRun && (latestRun.outputText || (latestRun.webSearchStatus && latestRun.webSearchStatus !== "searching") || Boolean(latestRun.webSearchCalls)) && latestRun.inputText === userInput.trim() && (
+              {mode === "text" && latestRun && (latestRun.outputText || (latestRun.webSearchCostUsd ?? latestRun.webSearchCalls ?? 0) > 0) && latestRun.inputText === userInput.trim() && (
                 <div className="mt-2 text-right text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400" role="status" aria-label="Translation price" title={latestRun.streaming || latestRun.aborted ? "Live total estimates input and visible output. Provider-only usage, including reasoning, is confirmed at completion." : "Verified final cost from provider usage."}>
                   {latestRun.selectedModel && <span className="mr-2">Selected model: {latestRun.selectedModel}</span>}
                   <TranslationCost run={latestRun} />
