@@ -263,7 +263,6 @@ export function PlaygroundPage({
   const [speedMode, setSpeedMode] = useState<"default" | "fast" | "ultrafast">("default");
   const [temperature, setTemperature] = useState<number>(0.7);
   const [proReasoningEnabled, setProReasoningEnabled] = useState<boolean>(false);
-  const [lookupBudget, setLookupBudget] = useState("");
   const [allowWebSearch, setAllowWebSearch] = useState<boolean>(false);
   const [streamToggle, setStreamToggle] = useState<boolean>(true);
 
@@ -771,12 +770,11 @@ export function PlaygroundPage({
   }, [activeModel.model_id, speedMode]);
 
   // Live token estimate & pricing calculator while typing in Playground
-  const lookupCap = allowWebSearch && lookupBudget.trim() ? Number(lookupBudget) : undefined;
   const textQuoteBody = JSON.stringify(isAuto ? autoPayload : { model: activeModel.model_id,
     from_language: fromLanguage, to_language: toLanguage,
     messages: [{ role: "user", content: userInput.trim() }], pricing_mode: speedMode,
     reasoning_enabled: activeModel.model_id === "LingoFusion Pro" && proReasoningEnabled,
-    max_cost_usd: lookupCap, allow_web_search: allowWebSearch, max_completion_tokens: outputTokenLimit });
+    allow_web_search: allowWebSearch, max_completion_tokens: outputTokenLimit });
   useEffect(() => {
     setTextPriceQuote(null);
     setTextPriceError(null);
@@ -920,7 +918,7 @@ export function PlaygroundPage({
       stream: effectiveStream,
       pricing_mode: effectiveSpeedMode,
       max_completion_tokens: outputTokenLimit,
-      max_cost_usd: allowWebSearch ? lookupCap ?? (unlimitedBalance ? undefined : liveBalance) : textPriceQuote?.maximum_cost_usd,
+      max_cost_usd: allowWebSearch ? (unlimitedBalance ? undefined : liveBalance) : textPriceQuote?.maximum_cost_usd,
       ...(["LingoFusion", "LingoFusion Lite"].includes(activeModel.model_id) && !allowWebSearch ? { temperature } : {}),
       ...(allowWebSearch ? { allow_web_search: true } : {}),
       ...(activeModel.model_id === "LingoFusion Pro" && proReasoningEnabled
@@ -2949,14 +2947,6 @@ export function PlaygroundPage({
                         testId="playground-web-search-toggle"
                       />
                           <p className="px-2.5 text-[11px] leading-5 text-neutral-500">The model can send multiple queries to DeepSeek to verify translations. Each successful search costs ${getWebSearchCallRateUsd().toFixed(2)} plus token usage. Empty or failed searches have no search fee.</p>
-                          {allowWebSearch && (
-                            <label className="flex items-center justify-between gap-2 px-2.5 py-2 text-xs">
-                              Translation budget (USD)
-                              <input type="number" min="0" step="any" className="w-28 rounded border bg-transparent px-2 py-1 text-right"
-                                placeholder={unlimitedBalance ? "Optional" : "Balance"}
-                                value={lookupBudget} onChange={event => setLookupBudget(event.target.value)} />
-                            </label>
-                          )}
                         </>
                       )}
                       {activeModel.model_id === "LingoFusion Pro" && (
@@ -3107,7 +3097,7 @@ export function PlaygroundPage({
         )}
         {mode === "text" && !isAuto && allowWebSearch && (
           <p className="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-400 sm:px-5">
-            Web search can run multiple times at ${getWebSearchCallRateUsd().toFixed(2)} per successful search plus tokens.{lookupCap !== undefined ? ` Total budget $${lookupBudget}.` : !unlimitedBalance && " Charges can use your available balance."}
+            Web search can run multiple times at ${getWebSearchCallRateUsd().toFixed(2)} per successful search plus tokens.{!unlimitedBalance && " Charges can use your available balance."}
           </p>
         )}
         {mode === "text" && isAuto && textPriceQuote?.key === textQuoteBody && (
