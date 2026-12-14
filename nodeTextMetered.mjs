@@ -230,6 +230,7 @@ export function settleNodeTextUsage(sqlDb, { userId, apiKeyId, operationId, fing
       total_tokens: price.billed_input_tokens + completionTokens,
       cost_usd: actualCostUsd,
       service_fee_usd: price.service_fee_usd,
+      ...(prepared.webSearch ? { web_search_cost_usd: price.web_search_cost_usd } : {}),
       token_cost_usd: price.token_cost_usd,
       balance_usd: balanceUsd,
     };

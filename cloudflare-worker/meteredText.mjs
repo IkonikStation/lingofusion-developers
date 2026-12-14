@@ -1,3 +1,4 @@
+import { searchConfigured } from '../shared/deepSeekSearch.mjs';
 import { prepareTextRequest, verifyAndPrice } from '../shared/textRequestCore.mjs';
 import { fetchTextProvider } from '../shared/textProvider.mjs';
 import { TEXT_PRICING_VERSION } from '../shared/textPricing.mjs';
@@ -31,6 +32,9 @@ export async function meteredText(request, env, auth, respond, quoteOnly = false
       prepared = prepareTextRequest(body);
     }
   } catch (e) { return respond({ error: 'invalid_text_request', message: e.message }, 400); }
+  if (prepared.webSearch && !searchConfigured(env.DEEPSEEK_API_KEY)) {
+    return respond({ error: 'search_unavailable', message: 'Web search is unavailable. Turn it off to translate without a lookup.' }, 503);
+  }
   if (quoteOnly) {
     const { maximum, policy, userTokens } = prepared;
     return respond({ model: policy.model, pricing_version: TEXT_PRICING_VERSION,
@@ -111,7 +115,7 @@ export async function meteredText(request, env, auth, respond, quoteOnly = false
   try {
     upstream = await fetchTextProvider(prepared, {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      signal: AbortSignal.timeout(prepared.persistent ? 25 * 60 * 60 * 1000 : 120000) }, providerFetch);
+      signal: AbortSignal.timeout(prepared.persistent ? 25 * 60 * 60 * 1000 : 120000) }, providerFetch, undefined, env.DEEPSEEK_API_KEY);
   } catch { await uncertain(); return respond({ error: 'provider_outcome_unknown', operation_id: operationId,
     message: `Funds remain reserved while request ${operationId} is reconciled. Retry with the same request ID; do not submit it as new work.` }, 502); }
   // A failed HTTP response does not establish that provider work was free.

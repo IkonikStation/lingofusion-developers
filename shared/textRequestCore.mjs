@@ -54,9 +54,11 @@ export function prepareTextRequest(body, count = byteBound, exact = false, nowMs
   const userTokens = exact ? userTokenUpperBound : 0;
   const systemTokens = count(system);
   // Bound framing/hidden provider overhead, and verify the reported count later.
-  const rawMaximum = userTokenUpperBound + systemTokens + messages.length * 8 + 256 + (webSearch ? SEARCH_CONTEXT_BOUND : 0);
+  const inputBound = userTokenUpperBound + systemTokens + messages.length * 8 + 256;
   const maxOutput = body.max_completion_tokens ?? body.max_tokens ?? 512;
   if (!Number.isSafeInteger(maxOutput) || maxOutput < 1 || maxOutput > (policy.provider === 'openrouter' ? 65536 : 128000)) throw new Error('max_completion_tokens exceeds the supported range');
+  // A lookup continues the translation with the original context and tool result.
+  const rawMaximum = webSearch ? 2 * inputBound + maxOutput + SEARCH_CONTEXT_BOUND : inputBound;
   const longContext = policy.provider !== 'openrouter' && rawMaximum > 272000;
   // Lock in effective retail pricing (including any active promotion) at request acceptance time (UTC).
   const effectivePolicy = resolveEffectivePolicy(basePolicy, { nowMs: acceptedAtMs, mode, longContext });
@@ -126,7 +128,7 @@ export function verifyAndPrice(prepared, data) {
     if (!Number.isInteger(data.web_search_calls) || data.web_search_calls < 0 || data.web_search_calls > 1) throw new Error('Unverified search usage');
     const fee = data.web_search_calls * prepared.searchFeeMicros;
     price.chargeMicros += fee; price.cost_usd = price.chargeMicros / 1e6; price.web_search_cost_usd = fee / 1e6;
-    price.provider_cost_upper_bound_usd += data.web_search_calls * 0.01;
+    price.provider_cost_upper_bound_usd += data.web_search_calls * 0.00075;
     price.gross_profit_lower_bound_usd = price.cost_usd - price.provider_cost_upper_bound_usd;
   }
   return price;

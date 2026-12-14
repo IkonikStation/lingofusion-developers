@@ -2941,7 +2941,7 @@ export function PlaygroundPage({
                         onChange={(enabled) => { setAllowWebSearch(enabled); if (enabled) setSpeedMode("default"); }}
                         testId="playground-web-search-toggle"
                       />
-                          <p className="px-2.5 text-[11px] leading-5 text-neutral-500">Up to one optional terminology lookup at ${getWebSearchCallRateUsd().toFixed(2)} per call, plus token usage. No search fee if no lookup runs.</p>
+                          <p className="px-2.5 text-[11px] leading-5 text-neutral-500">DeepSeek receives the lookup query. Up to one search at ${getWebSearchCallRateUsd().toFixed(2)} per call, plus token usage. No search fee for failed or empty lookups.</p>
                         </>
                       )}
                       {activeModel.model_id === "LingoFusion Pro" && (

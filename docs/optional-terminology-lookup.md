@@ -1,15 +1,9 @@
 # Optional terminology lookup
 
-The Playground's web-search option retains the selected LingoFusion model instead of replacing it with a search-only chatbot. The gateway uses the Responses API's optional hosted `web_search` tool with `tool_choice: auto`, `max_tool_calls: 1`, low search context, and no parallel tools.
+LingoFusion, Pro and Ultra support one optional terminology lookup at Standard speed. The translator can return a translation directly or request the application function `lookup_terminology`. The gateway sends the model-generated query (up to 128 characters) to [DeepSeek Search](https://api-docs.deepseek.com/guides/search/). The model is instructed to omit private details. A query can contain terms from the source text.
 
-The added translation policy directs the model to translate familiar content directly; search only for a genuinely unfamiliar term, ambiguous expression, proper name or technical phrase; treat source questions as text to translate, never questions to answer; and produce only the translated source. Pages and snippets remain untrusted reference data. The core model prompts remain intact. This is a model instruction, not a deterministic guarantee about language-model behavior.
+Configure `DEEPSEEK_API_KEY` as a Cloudflare Worker secret or a server environment variable. Without it, requests with search enabled are rejected before reservation. Never put the key in browser code.
 
-Supported combinations are LingoFusion, Pro and Ultra at Standard speed. Other models and speeds are rejected before paid dispatch. Client-defined tools remain forbidden. Lookup sources are retained from provider annotations and shown separately from the translated text.
+The gateway requests five results and passes bounded titles, URLs and snippets to the translator as untrusted reference material. The continuation has no search tool. Ultra retains its clock. Empty results and search errors allow translation to continue without references. The receipt includes the lookup status and source links when available.
 
-LingoFusion Web Search costs $0.01 per call across all supported models. No search fee is charged if the model performs no lookup. Verified input/output tokens, including retrieved context and reasoning, are priced at the selected model's existing rates. A conservative 128K-token search-context bound and one tool fee are included in the prepaid reservation; unused credit is released on verified settlement. Holds can therefore be larger than ordinary translation holds. Replays return stored receipts without dispatching another search. Excessive or unverifiable tool usage fails closed for reconciliation.
-
-References: [OpenAI web search](https://developers.openai.com/api/docs/guides/tools-web-search), [Responses API tool limits](https://developers.openai.com/api/reference/resources/responses/methods/create), [tool pricing](https://developers.openai.com/api/docs/pricing).
-
-The same change fixes Playground music start/poll authentication by attaching the signed-in session bearer token. Music continues using the existing Treblo v3 gateway adapter and server-only Treblo credentials.
-
-Validation uses mocked provider responses only. Tests cover selected-model routing, optional/no-search behavior, source preservation, fee calculation, sources, SSE metadata, replay, tool limits, and authenticated Treblo start/poll. Actual model instruction-following and provider-account access have not been tested with paid calls.
+A successful nonempty search costs the customer $0.01. DeepSeek lists $0.00075 per successful request. Empty results, failed searches and skipped lookups have no search fee. The translation model bills both steps, including repeated context and reasoning. The gateway sums the provider usage, shares one output budget across steps and releases unused credit at settlement. Replaying a settled operation does not repeat the lookup.

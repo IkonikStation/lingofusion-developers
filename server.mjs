@@ -1,3 +1,4 @@
+import { searchConfigured } from './shared/deepSeekSearch.mjs';
 import { SEARCH_FEE_MICROS } from "./shared/webTranslation.mjs";
 import { IMAGE_TRANSLATION_MODEL } from "./shared/imageTranslation.mjs";
 import { BILLING_POLICY, STRIPE_API_VERSION, depositQuote, requireUsd, subscriptionQuote, assertSession, assertCharge, netCreditCents, retrieveCheckout } from "./shared/billing.mjs";
@@ -523,15 +524,9 @@ export function resolveBackendModelRouting(modelName, options = {}) {
     options.reasoning_effort === "medium" ||
     options.reasoning === "medium"
   );
-  if (webSearchEnabled && name !== "LingoFusion Ultra") {
-    return {
-      upstreamModel: "gpt-5-search-api",
-      displayModel: "GPT-5 Search API",
-      reasoning: undefined,
-      reasoningEffort: undefined,
-      webSearch: true,
-      webSearchCallFeeUsd: getWebSearchCallRateUsd(),
-    };
+  if (webSearchEnabled) {
+    const route = resolveBackendModelRouting(name, { ...options, allow_web_search: false, web_search: false });
+    return { ...route, webSearch: true, webSearchCallFeeUsd: getWebSearchCallRateUsd() };
   }
 
   if (name === "LingoFusion Spark") {
@@ -2702,6 +2697,9 @@ async function handleChatCompletions({ req, res, body, user, apiKeyId, source, d
     });
   }
 
+  if ((body.allow_web_search || body.web_search) && !searchConfigured(process.env.DEEPSEEK_API_KEY)) {
+    return send(res, 503, { error: "search_unavailable", message: "Web search is unavailable. Turn it off to translate without a lookup." });
+  }
   if (body.quote || req.headers["x-quote-only"]) {
     try {
       const quote = quoteNodeTextRequest(body, modelPricing.model_id);
@@ -2800,7 +2798,7 @@ async function handleChatCompletions({ req, res, body, user, apiKeyId, source, d
             "content-type": "application/json",
           },
           signal: AbortSignal.timeout(prepared.persistent ? 25 * 60 * 60 * 1000 : 120_000),
-        }, fetch, upstreamConfig.url);
+        }, fetch, upstreamConfig.url, process.env.DEEPSEEK_API_KEY);
       } catch {
         markNodeTextUncertain(sqlDb, operationId, user.id);
         if (!res.writableEnded) {
@@ -2827,6 +2825,7 @@ async function handleChatCompletions({ req, res, body, user, apiKeyId, source, d
       let providerChunkId = null;
       let providerChunkModel = null;
       let providerTier;
+      let lookupReceipt;
       let providerFinishReason = null;
 
       try {
@@ -2852,7 +2851,17 @@ async function handleChatCompletions({ req, res, body, user, apiKeyId, source, d
                 if (parsed.model) providerChunkModel = parsed.model;
                 const deltaText = parsed.choices?.[0]?.delta?.content || "";
                 if (deltaText) accumulatedText += deltaText;
-                if (parsed.usage) { finalUsage = parsed.usage; providerTier = parsed.service_tier; }
+                if (parsed.usage) {
+                  finalUsage = parsed.usage;
+                  providerTier = parsed.service_tier;
+                  if (prepared.webSearch) lookupReceipt = {
+                    web_search_calls: parsed.web_search_calls,
+                    web_search_call_count: parsed.web_search_call_count,
+                    web_search_status: parsed.web_search_status,
+                    web_search_sources: parsed.web_search_sources,
+                    continuation_id: parsed.continuation_id,
+                  };
+                }
                 if (parsed.choices?.[0]?.finish_reason) providerFinishReason = parsed.choices[0].finish_reason;
                 if (accumulatedText.length > 1000000) throw new Error("Provider output too large");
                 if (!parsed.usage && !res.writableEnded && !clientAborted) {
@@ -2883,6 +2892,7 @@ async function handleChatCompletions({ req, res, body, user, apiKeyId, source, d
               id: providerChunkId,
               model: providerChunkModel,
               service_tier: providerTier,
+              ...lookupReceipt,
               usage: finalUsage,
               choices: [{ message: { role: "assistant", content: accumulatedText }, finish_reason: providerFinishReason }],
             },
@@ -2926,7 +2936,7 @@ async function handleChatCompletions({ req, res, body, user, apiKeyId, source, d
           "content-type": "application/json",
         },
         signal: AbortSignal.timeout(prepared.persistent ? 25 * 60 * 60 * 1000 : 60_000),
-      }, fetch, upstreamConfig.url);
+      }, fetch, upstreamConfig.url, process.env.DEEPSEEK_API_KEY);
     } catch {
       markNodeTextUncertain(sqlDb, operationId, user.id);
       return send(res, 502, { error: { message: "The configured model provider could not be reached.", code: "provider_unreachable" }, operation_id: operationId });
@@ -4345,6 +4355,9 @@ async function route(req, res) {
       }
 
       if (shouldRunLiveModel(model.model)) {
+        if ((body.allow_web_search || body.web_search) && !searchConfigured(process.env.DEEPSEEK_API_KEY)) {
+          return send(res, 503, { error: "search_unavailable", message: "Web search is unavailable. Turn it off to translate without a lookup." });
+        }
         const textBody = {
           ...body,
           model: model.model,
@@ -4400,7 +4413,7 @@ async function route(req, res) {
               "content-type": "application/json",
             },
             signal: AbortSignal.timeout(prepared.persistent ? 25 * 60 * 60 * 1000 : 90_000),
-          }, fetch, upstreamConfig.url);
+          }, fetch, upstreamConfig.url, process.env.DEEPSEEK_API_KEY);
         } catch (err) {
           markNodeTextUncertain(sqlDb, operationId, auth.user.id);
           return send(res, 502, { error: "provider_unreachable", operation_id: operationId, message: "The configured model provider could not be reached." });

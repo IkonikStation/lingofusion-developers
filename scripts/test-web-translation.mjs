@@ -6,46 +6,104 @@ import {fetchTextProvider} from '../shared/textProvider.mjs';
 import {billing} from '../cloudflare-worker/billing.mjs';
 const source='What does floccinaucinihilipilification mean?';
 const body=model=>({model,allow_web_search:true,messages:[{role:'user',content:source}]});
-function reply(model,searched){return {id:'synthetic-'+model+'-'+searched,model,status:'completed',service_tier:'default',output:[...(searched?[{type:'web_search_call',id:'ws-synthetic',status:'completed',action:{type:'search',queries:['floccinaucinihilipilification French meaning']}}]:[]),{type:'message',content:[{type:'output_text',text:'Que signifie floccinaucinihilipilification ?',annotations:searched?[{type:'url_citation',url:'https://example.invalid/term',title:'Synthetic dictionary'}]:[]}]}],usage:{input_tokens:4000,output_tokens:10}};}
-test('lookup keeps each supported selected model, is optional and bounded, and preserves translation-only instructions',async()=>{
- for(const model of ['LingoFusion','LingoFusion Pro','LingoFusion Ultra']){
-  const prepared=prepareTextRequest(body(model));assert.equal(prepared.searchFeeMicros,10000);let calls=0;
-  const result=await fetchTextProvider(prepared,{},async(url,options)=>{
-   calls++;assert.equal(url,'https://api.openai.com/v1/responses');const p=JSON.parse(options.body);
-   assert.equal(p.model,prepared.policy.upstream);assert.notEqual(p.model,'gpt-5-search-api');assert.equal(p.tool_choice,'auto');assert.equal(p.max_tool_calls,1);assert.equal(p.tools[0].type,'web_search');
-   if (model === 'LingoFusion Ultra') {
-     assert.equal(p.tools[1].type, 'clock');
-     assert.deepEqual(p.reasoning, { experimental: { persistent: { deadline: '24h' } } });
-   }
-   assert.equal(p.input.at(-1).content,source);assert.ok(p.input.some(x=>typeof x.content==='string'&&x.content.includes('never answering it')));
-   return Response.json(reply(p.model,false));
-  });
-  const data=await result.json();assert.equal(calls,1);assert.equal(data.web_search_calls,0);assert.equal(verifyAndPrice(prepared,data).web_search_cost_usd,0);
- }
- for(const model of ['LingoFusion Nano','LingoFusion Lite','ExplainFusion'])assert.throws(()=>prepareTextRequest(body(model)),/Standard speed/);
- assert.throws(()=>prepareTextRequest({...body('LingoFusion'),tools:[{type:'web_search'}]}),/Client-defined/);
-});
-test('search usage is metered once, records sources, and replay never triggers another lookup',async()=>{
- const h=harness(),email='lookup@example.invalid';h.records.set('user_balance:'+email,'10');h.env.OPENAI_API_KEY='synthetic-only';const original=globalThis.fetch;let calls=0;
- globalThis.fetch=async(url,opts)=>{calls++;assert.equal(url,'https://api.openai.com/v1/responses');return Response.json(reply(JSON.parse(opts.body).model,true));};
- try{
-  const headers={'Idempotency-Key':'lookup-one','X-LingoFusion-Client-Token':'lf_play_secure_649f7'};const r=await h.api('/api/playground/chat',body('LingoFusion'),email,headers);assert.equal(r.status,200,await r.clone().text());const data=await r.json();
-  assert.equal(data.model,'LingoFusion');assert.equal(data.usage.web_search_cost_usd,0.01);assert.equal(data.cost_usd,0.01405);assert.equal(data.balance_usd,9.98595);assert.equal(data.web_search_sources[0].title,'Synthetic dictionary');
-  assert.equal((await h.api('/api/playground/chat',body('LingoFusion'),email,headers)).status,200);assert.equal(calls,1);
-  assert.equal((await billing(h.env,{action:'usageStatus',email,operationId:'lookup-one'})).cost_usd,0.01405);
- }finally{globalThis.fetch=original;}
-});
-test('streamed lookup metadata and final usage survive normalization; excessive tool calls fail verification',async()=>{
- const prepared=prepareTextRequest({...body('LingoFusion Pro'),stream:true}),final=reply(preparedModel(),true);
- function preparedModel(){return 'gpt-6-sol';}
- const events=[{type:'response.created',response:final},{type:'response.output_item.done',item:final.output[0]},{type:'response.output_text.delta',delta:'Que signifie ce terme ?'},{type:'response.completed',response:final}];
- const r=await fetchTextProvider(prepared,{},async()=>new Response(events.map(x=>'data: '+JSON.stringify(x)+'\n\n').join('')));
- const frames=(await r.text()).split('\n\n').filter(x=>x.startsWith('data: {')).map(x=>JSON.parse(x.slice(6)));
- assert.equal(frames[0].web_search_calls,1);const data=frames.find(x=>x.usage);assert.equal(data.web_search_sources.length,1);assert.equal(verifyAndPrice(prepared,data).web_search_cost_usd,0.01);
- assert.throws(()=>verifyAndPrice(prepared,{...data,web_search_call_count:2,web_search_calls:2}),/limit/);
- assert.throws(()=>verifyAndPrice(prepared,{...data,web_search_calls:undefined}),/Unverified/);
+const query = 'floccinaucinihilipilification French meaning';
+const searchUrl = 'https://api.deepseek.com/v1/tools/search';
+const result = { url: 'https://example.invalid/term', title: 'Synthetic dictionary', snippet: 'A rare word' };
+function reply(model, lookup = false) {
+  return { id: lookup ? 'start' : 'finish', model, status: 'completed', service_tier: 'default',
+    output: lookup ? [{ type: 'function_call', name: 'lookup_terminology', arguments: JSON.stringify({ query }), call_id: 'term' }]
+      : [{ type: 'message', content: [{ type: 'output_text', text: 'Que signifie ce terme ?' }] }],
+    usage: { input_tokens: 4000, output_tokens: 10, output_tokens_details: { reasoning_tokens: 3 } } };
+}
+function fixture(calls, results, stream) {
+  return async (url, options) => {
+    const p = JSON.parse(options.body);
+    calls.push({ url, p, headers: options.headers });
+    if (url === searchUrl) return results === null ? new Response('', { status: 503 }) : Response.json({ results });
+    const response = reply(p.model, !p.previous_response_id);
+    if (!stream) return Response.json(response);
+    const events = [{ type: 'response.created', response }];
+    if (p.previous_response_id) events.push({ type: 'response.output_text.delta', delta: 'Que signifie ce terme ?' });
+    events.push({ type: 'response.completed', response });
+    return new Response(events.map(e => 'data: ' + JSON.stringify(e) + '\n\n').join(''));
+  };
+}
+
+test('without a requested lookup only the translator runs, with no search fee', async () => {
+  for (const model of ['LingoFusion', 'LingoFusion Pro', 'LingoFusion Ultra']) {
+    const prepared = prepareTextRequest(body(model));
+    let calls = 0;
+    const r = await fetchTextProvider(prepared, {}, async (url, options) => {
+      calls++;
+      assert.equal(url, 'https://api.openai.com/v1/responses');
+      const p = JSON.parse(options.body);
+      assert.equal(p.model, prepared.policy.upstream);
+      assert.deepEqual(p.tools.map(t => t.type), prepared.persistent ? ['function', 'clock'] : ['function']);
+      assert.equal(p.tools[0].name, 'lookup_terminology');
+      assert.equal(p.parallel_tool_calls, false);
+      assert.equal(p.input.at(-1).content, source);
+      return Response.json(reply(p.model));
+    }, undefined, 'fixture');
+    assert.equal(verifyAndPrice(prepared, await r.json()).web_search_cost_usd, 0);
+    assert.equal(calls, 1);
+  }
+  assert.throws(() => prepareTextRequest(body('LingoFusion Lite')), /Standard speed/);
+  assert.throws(() => prepareTextRequest({ ...body('LingoFusion'), tools: [{}] }), /Client-defined/);
 });
 
+test('missing DeepSeek key blocks lookup before reservation', async () => {
+  const h = harness(), email = 'lookup@example.invalid';
+  h.records.set('user_balance:' + email, '10');
+  h.env.OPENAI_API_KEY = 'synthetic-only';
+  const response = await h.api('/api/playground/chat', body('LingoFusion'), email, { 'X-LingoFusion-Client-Token': 'lf_play_secure_649f7' });
+  assert.equal(response.status, 503);
+  assert.equal((await billing(h.env, { action: 'balance', email })).balance_usd, 10);
+});
+
+for (const stream of [false, true]) test('one standalone DeepSeek lookup, combined usage and replay, stream=' + stream, async t => {
+  const h = harness(), email = 'lookup@example.invalid', calls = [];
+  h.records.set('user_balance:' + email, '10');
+  h.env.OPENAI_API_KEY = 'synthetic-only';
+  h.env.DEEPSEEK_API_KEY = 'search-only';
+  t.mock.method(globalThis, 'fetch', fixture(calls, [result], stream));
+  const headers = { 'Idempotency-Key': 'lookup-one', 'X-LingoFusion-Client-Token': 'lf_play_secure_649f7' };
+  for (let i = 0; i < 2; i++) {
+    const r = await h.api('/api/playground/chat', { ...body('LingoFusion'), stream }, email, headers);
+    const text = await r.text();
+    assert.equal(r.status, 200, text);
+    assert.match(text, /Que signifie/);
+    assert.equal(calls.length, 3);
+    assert.equal(calls[1].url, searchUrl);
+    assert.deepEqual(calls[1].p, { query, count: 5 });
+    assert.equal(calls[1].headers.Authorization, 'Bearer search-only');
+    assert.equal(calls[2].p.previous_response_id, 'start');
+    assert.equal(calls[2].p.max_output_tokens, 502);
+    assert.deepEqual(calls[2].p.tools, []);
+    assert.match(calls[2].p.input[0].output, /rare word/);
+    const receipt = await billing(h.env, { action: 'usageStatus', email, operationId: 'lookup-one' });
+    assert.equal(receipt.status, 'settled', text);
+    const data = receipt.result;
+    assert.equal(data.usage.web_search_cost_usd, 0.01);
+    assert.equal(data.usage.prompt_tokens, 8000);
+    assert.equal(data.usage.completion_tokens, 20);
+    assert.equal(data.usage.completion_tokens_details.reasoning_tokens, 6);
+    assert.equal(data.cost_usd, 0.0181);
+    assert.equal(receipt.balance_usd, 9.9819);
+    assert.equal(data.web_search_sources[0].title, result.title);
+  }
+});
+
+test('empty and failed lookups continue Ultra with the clock and no search charge', async () => {
+  for (const results of [[], null]) {
+    const prepared = prepareTextRequest(body('LingoFusion Ultra')), calls = [];
+    const r = await fetchTextProvider(prepared, {}, fixture(calls, results, false), undefined, 'fixture');
+    const data = await r.json();
+    assert.deepEqual(calls[2].p.tools, [{ type: 'clock' }]);
+    assert.equal(verifyAndPrice(prepared, data).web_search_cost_usd, 0);
+    assert.equal(data.web_search_status, results ? 'empty' : 'unavailable');
+    assert.throws(() => verifyAndPrice(prepared, { ...data, web_search_call_count: 2 }), /limit/);
+  }
+});
 test('Ultra always uses persistent reasoning regardless of legacy effort controls', () => {
   const ultra = { model: 'LingoFusion Ultra', messages: [{ role: 'user', content: source }] };
   for (const options of [{}, { persistent: false }, { max: true }, { reasoning_effort: 'high' },

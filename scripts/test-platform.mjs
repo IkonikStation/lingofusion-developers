@@ -137,7 +137,7 @@ async function runTests() {
   assert.equal(explainRoute.reasoningEffort, "low");
 
   const webSearchRoute = resolveBackendModelRouting("LingoFusion Pro", { allow_web_search: true });
-  assert.equal(webSearchRoute.upstreamModel, "gpt-5-search-api");
+  assert.equal(webSearchRoute.upstreamModel, "gpt-6-sol");
   assert.equal(webSearchRoute.webSearch, true);
   assert.equal(webSearchRoute.webSearchCallFeeUsd, 0.01);
   console.log("✓ Behind-the-scenes model routing verified (GPT-5 nano, GPT-5.6 Luna, GPT-6 Luna, GPT-6 Sol / GPT-6.1 Sol, GPT-6.3 Astra, ExplainFusion, Web Search)");
