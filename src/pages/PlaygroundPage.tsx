@@ -80,6 +80,9 @@ import {
 
 type TranslationRun = {
   webSearchCalls?: number;
+  webSearchStatus?: string;
+  webSearchCostUsd?: number;
+  billedUsd?: number;
   webSearchSources?: Array<{url:string; title:string}>;
   serviceFeeUsd?: number;
   id: string;
@@ -171,6 +174,29 @@ async function callApi<T>(path: string, options?: RequestInit): Promise<T> {
     throw new Error(errMessage);
   }
   return data as T;
+}
+
+function SearchCharge({ run }: { run: TranslationRun }) {
+  const calls = run.webSearchCalls ?? 0;
+  if (!calls && !run.webSearchStatus) return null;
+  const rate = getWebSearchCallRateUsd();
+  const subtotal = run.webSearchCostUsd ?? calls * rate;
+  const searching = run.streaming && run.webSearchStatus === "searching";
+  return (
+    <div className="mb-1 flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1" data-testid="search-charge">
+      <Globe aria-hidden="true" className={searching ? "h-3 w-3 animate-pulse" : "h-3 w-3"} />
+      <span>LingoFusion Web Search</span>
+      {searching && <span>Searching…</span>}
+      {run.billedUsd === 0 && calls > 0 && <span>Complimentary</span>}
+      {run.aborted ? <span>Final fee pending</span> : calls > 0 ? (
+        <span>{calls} {calls === 1 ? "call" : "calls"} × ${rate.toFixed(2)} = ${subtotal.toFixed(2)} included</span>
+      ) : searching ? (
+        <span>${rate.toFixed(2)} per successful call</span>
+      ) : (
+        <span>No search fee · $0.00</span>
+      )}
+    </div>
+  );
 }
 
 function formatCostBadge(costUsd: number): string {
@@ -999,6 +1025,8 @@ export function PlaygroundPage({
           model: string;
           provider?: string;
           web_search_calls?: number;
+          web_search_status?: string;
+          billed_usd?: number;
           web_search_sources?: Array<{url:string;title:string}>;
           choices: Array<{ message: { content: string } }>;
           usage: {
@@ -1006,6 +1034,7 @@ export function PlaygroundPage({
             completion_tokens: number;
             total_tokens: number;
             cost_usd: number;
+            web_search_cost_usd?: number;
             service_fee_usd?: number;
             balance_usd?: number;
           };
@@ -1023,6 +1052,9 @@ export function PlaygroundPage({
           ...initialRun,
           outputText: fullContent,
           webSearchCalls: response.web_search_calls,
+          webSearchStatus: response.web_search_status,
+          webSearchCostUsd: response.usage.web_search_cost_usd,
+          billedUsd: response.billed_usd,
           webSearchSources: response.web_search_sources,
           promptTokens: pTokens,
           completionTokens: cTokens,
@@ -1100,6 +1132,9 @@ export function PlaygroundPage({
       let completionTokens = 0;
       let reasoningTokens = 0;
       let liveSearchCalls = 0;
+      let searchStatus: string | undefined;
+      let searchCostUsd: number | undefined;
+      let billedUsd: number | undefined;
       let finalWebSearchSources: Array<{url:string;title:string}> = [];
       let finalCostUsd: number | undefined;
       let finalBalanceUsd: number | undefined;
@@ -1126,15 +1161,20 @@ export function PlaygroundPage({
                   : "Persistent mode ended before the translation was complete. Check the output and usage.");
               }
               if (Number.isSafeInteger(parsed.web_search_calls) && parsed.web_search_calls >= 0) liveSearchCalls = parsed.web_search_calls;
+              if (typeof parsed.web_search_status === "string") searchStatus = parsed.web_search_status;
               const deltaContent = parsed.choices?.[0]?.delta?.content;
               if (typeof deltaContent === "string" && deltaContent.length > 0) {
                 accumulatedText += deltaContent;
                 completionTokens = countTokens(accumulatedText);
+                setTranslatedOutput(accumulatedText);
+              }
+              if (deltaContent || (parsed.web_search_status && !parsed.usage)) {
                 const multiplier = effectiveSpeedMode === "ultrafast" ? 6 : effectiveSpeedMode === "fast" ? 1.5 : 1;
                 const liveCost = Math.ceil((promptTokens * activeModel.input_per_million + completionTokens * activeModel.output_per_million) * multiplier) / 1e6 + liveSearchCalls * getWebSearchCallRateUsd();
-                setTranslatedOutput(accumulatedText);
                 setLatestRun({
                   ...initialRun,
+                  webSearchCalls: liveSearchCalls,
+                  webSearchStatus: searchStatus,
                   outputText: accumulatedText,
                   promptTokens,
                   completionTokens,
@@ -1144,6 +1184,8 @@ export function PlaygroundPage({
               }
               if (Array.isArray(parsed.web_search_sources)) finalWebSearchSources = parsed.web_search_sources;
               if (parsed.usage) {
+                searchCostUsd = parsed.usage.web_search_cost_usd;
+                billedUsd = parsed.billed_usd;
                 if (typeof parsed.usage.service_fee_usd === "number") finalServiceFeeUsd = parsed.usage.service_fee_usd;
                 if (typeof parsed.operation_id === "string") finalOperationId = parsed.operation_id;
                 // Full provider input, including built-in instructions, is billed.
@@ -1193,6 +1235,9 @@ export function PlaygroundPage({
         ...initialRun,
         outputText: accumulatedText,
         webSearchCalls: liveSearchCalls,
+        webSearchStatus: searchStatus,
+        webSearchCostUsd: searchCostUsd,
+        billedUsd,
         webSearchSources: finalWebSearchSources,
         promptTokens,
         completionTokens,
@@ -1265,6 +1310,9 @@ export function PlaygroundPage({
       if (result.to_language) setToLanguage(result.to_language);
       setLatestRun({ id: result.id, model: result.model, selectedModel, fromLanguage: result.from_language || fromLanguage, toLanguage: result.to_language || toLanguage,
         webSearchCalls: result.web_search_calls,
+        webSearchStatus: result.web_search_status,
+        webSearchCostUsd: usage.web_search_cost_usd,
+        billedUsd: data.billed_usd,
         webSearchSources: result.web_search_sources, inputText: userInput, outputText: output, promptTokens: pTokens,
         completionTokens: cTokens, costUsd: data.cost_usd,
         serviceFeeUsd: result.service_fee_usd, createdAt: new Date().toISOString(), streaming: false });
@@ -3079,11 +3127,12 @@ export function PlaygroundPage({
               )}
             </div>
           </div>
-              {mode === "text" && latestRun?.outputText && latestRun.inputText === userInput.trim() && (
+              {mode === "text" && latestRun && (latestRun.outputText || latestRun.webSearchStatus || Boolean(latestRun.webSearchCalls)) && latestRun.inputText === userInput.trim() && (
                 <div className="mt-2 text-right text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400" role="status" aria-label="Translation price" title={latestRun.streaming || latestRun.aborted ? "Live total estimates input and visible output. Provider-only usage, including reasoning, is confirmed at completion." : "Verified final cost from provider usage."}>
                   {latestRun.selectedModel && <span className="mr-2">Selected model: {latestRun.selectedModel}</span>}
-                  {Boolean(latestRun.webSearchCalls) && <span className="mr-2">{latestRun.webSearchCalls} paid {latestRun.webSearchCalls === 1 ? "search" : "searches"}</span>}
-                  Cost: ${formatCostBadge(latestRun.costUsd)}
+                  <SearchCharge run={latestRun} />
+                  {latestRun.streaming || latestRun.aborted ? "Estimated cost" : "Total cost"} ${formatCostBadge(latestRun.costUsd)}
+                  {latestRun.billedUsd === 0 && latestRun.costUsd > 0 && <span> · Billed $0.00</span>}
                   {Boolean(latestRun.webSearchSources?.length) && <div className="mt-1 flex flex-wrap justify-end gap-2"><span>Lookup sources:</span>{latestRun.webSearchSources?.map((source,index) => <a key={source.url+index} href={source.url} target="_blank" rel="noopener noreferrer" className="underline">{source.title}</a>)}</div>}
                 </div>
               )}

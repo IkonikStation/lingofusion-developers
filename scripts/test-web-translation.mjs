@@ -197,6 +197,17 @@ for (const stream of [false, true]) for (const limit of ['none', 'balance', 'cap
       const receipt = await billing(h.env, { action: 'usageStatus', email, operationId: 'multi' });
       assert.equal(receipt.status, 'settled');
       assert.equal(receipt.result.web_search_calls, billed);
+      assert.equal(receipt.result.usage.web_search_cost_usd, billed / 100);
+      if (stream) {
+        const frames = text.split('\n\n').filter(line => line.startsWith('data: {')).map(line => JSON.parse(line.slice(6)));
+        assert.equal(frames.filter(frame => frame.web_search_status === 'searching').length, repeat ? 0 : searches);
+        if (!repeat) {
+          assert.equal(frames[0].web_search_status, 'searching');
+          assert.equal(frames[0].web_search_calls, 0);
+          assert.equal(frames[1].web_search_calls, 1);
+        }
+        assert.equal(frames.at(-1).usage.web_search_cost_usd, billed / 100);
+      }
       assert.equal(receipt.result.web_search_sources.length, billed + 1);
       assert.equal(receipt.result.usage.prompt_tokens, turns * 4000);
       assert.equal(receipt.result.usage.completion_tokens_details.reasoning_tokens, turns * 3);

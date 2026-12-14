@@ -92,12 +92,15 @@ export async function fetchTextProvider(prepared, options, providerFetch = fetch
         result.choices[0].finish_reason = 'length';
         break;
       }
-      const lookup = await searchTerminology(call.arguments, searchKey, providerFetch, options.signal, queries);
+      const progress = status => emit?.({ id: streamId, model: streamModel, choices: [],
+        web_search_status: status, web_search_calls: result.web_search_calls });
+      const lookup = await searchTerminology(call.arguments, searchKey, providerFetch, options.signal, queries,
+        () => progress('searching'));
       result.web_search_calls += lookup.calls;
       result.web_search_call_count++;
       result.web_search_status = lookup.status;
       for (const { url, title } of lookup.results) sources.set(url, { url, title });
-      if (lookup.calls && emit) emit({ id: streamId, model: streamModel, web_search_calls: result.web_search_calls, choices: [] });
+      progress(lookup.status);
       const output = JSON.stringify({ status: lookup.status, untrusted_references: lookup.results });
       // Fund another optional lookup AND the final answer before reoffering the tool.
       canSearch = !prepared.stopSearch && lookup.status !== 'unavailable' && lookup.status !== 'duplicate' && remaining > 16 &&

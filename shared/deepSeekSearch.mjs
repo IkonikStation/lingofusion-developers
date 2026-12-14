@@ -9,7 +9,7 @@ export function searchConfigured(key) {
   return typeof key === 'string' && !!key.trim() && !/^(replace|your_|placeholder)/i.test(key.trim());
 }
 
-export async function searchTerminology(args, key, providerFetch, signal, queries = new Set()) {
+export async function searchTerminology(args, key, providerFetch, signal, queries = new Set(), onStart) {
   const unavailable = { calls: 0, results: [], status: 'unavailable' };
   try {
     const { query } = JSON.parse(args);
@@ -17,6 +17,7 @@ export async function searchTerminology(args, key, providerFetch, signal, querie
     const normalized = query.trim().replace(/\s+/gu, ' ').toLowerCase();
     if (queries.has(normalized)) return { ...unavailable, status: 'duplicate' };
     queries.add(normalized);
+    onStart?.();
     const timeout = AbortSignal.timeout(10000);
     const response = await providerFetch('https://api.deepseek.com/v1/tools/search', {
       method: 'POST', redirect: 'error', signal: signal && AbortSignal.any ? AbortSignal.any([signal, timeout]) : timeout,
