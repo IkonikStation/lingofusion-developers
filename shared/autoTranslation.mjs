@@ -59,7 +59,7 @@ export function prepareAutoTranslation(body) {
   if (!['default', 'instant'].includes(mode)) throw new Error('Auto is available at Standard speed only');
   if ((body.stream !== undefined && body.stream !== false) || body.tools || body.tool_choice
       || body.allow_web_search || body.web_search || body.reasoning || body.reasoning_enabled
-      || body.reasoning_effort || body.max || body.max_reasoning
+      || body.persistent || body.reasoning_effort || body.max || body.max_reasoning
       || body.temperature !== undefined || (body.n !== undefined && body.n !== 1)) {
     throw new Error('Auto supports one non-streaming translation, without web lookup or model-specific overrides');
   }

@@ -111,7 +111,7 @@ export async function meteredText(request, env, auth, respond, quoteOnly = false
   try {
     upstream = await fetchTextProvider(prepared, {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      signal: AbortSignal.timeout(120000) }, providerFetch);
+      signal: AbortSignal.timeout(prepared.persistent ? 25 * 60 * 60 * 1000 : 120000) }, providerFetch);
   } catch { await uncertain(); return respond({ error: 'provider_outcome_unknown', operation_id: operationId,
     message: `Funds remain reserved while request ${operationId} is reconciled. Retry with the same request ID; do not submit it as new work.` }, 502); }
   // A failed HTTP response does not establish that provider work was free.
@@ -131,6 +131,9 @@ export async function meteredText(request, env, auth, respond, quoteOnly = false
   const stream = new ReadableStream({
     async start(controller) {
       const emit = value => { if (!cancelled) controller.enqueue(encoder.encode(`data: ${JSON.stringify(value)}\n\n`)); };
+      const heartbeat = prepared.persistent ? setInterval(() => {
+        if (!cancelled) controller.enqueue(encoder.encode(': working\n\n'));
+      }, 15000) : null;
       let buffer = '', text = '', evidence = null, chunks = 0, finishReason = 'stop', providerId = null, providerModel = null;
       try {
         const reader = upstream.body.getReader(), decoder = new TextDecoder();
@@ -163,7 +166,7 @@ export async function meteredText(request, env, auth, respond, quoteOnly = false
         emit({ ...result, choices: [] });
         if (!cancelled) { controller.enqueue(encoder.encode('data: [DONE]\n\n')); controller.close(); }
       } catch (e) { await uncertain(); if (!cancelled) { emit({ error: 'usage_requires_reconciliation', operation_id: operationId }); controller.close(); } }
-      finally { completeDrain(); }
+      finally { if (heartbeat !== null) clearInterval(heartbeat); completeDrain(); }
     },
     cancel() { cancelled = true; },
   });

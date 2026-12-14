@@ -41,3 +41,51 @@ test('streamed lookup metadata and final usage survive normalization; excessive 
  assert.throws(()=>verifyAndPrice(prepared,{...data,web_search_call_count:2,web_search_calls:2}),/limit/);
  assert.throws(()=>verifyAndPrice(prepared,{...data,web_search_calls:undefined}),/Unverified/);
 });
+
+test('Ultra Persistent is exclusive and leaves ordinary Ultra effort unchanged', () => {
+  const ultra = { model: 'LingoFusion Ultra', messages: [{ role: 'user', content: source }] };
+  assert.equal(prepareTextRequest(ultra).payload.reasoning_effort, 'high');
+  assert.equal(prepareTextRequest({ ...ultra, max: true }).payload.reasoning_effort, 'max');
+  for (const conflict of [{ max: true }, { reasoning_effort: 'high' }, { allow_web_search: true },
+    { pricing_mode: 'fast' }, { model: 'LingoFusion Pro' }]) {
+    assert.throws(() => prepareTextRequest({ ...ultra, persistent: true, ...conflict }), /Persistent mode/);
+  }
+});
+
+test('Ultra Persistent uses the hosted clock, streams and settles even at deadline', async () => {
+  const h = harness(), email = 'persistent@example.invalid';
+  h.records.set('user_balance:' + email, '10');
+  h.env.OPENAI_API_KEY = 'synthetic-only';
+  const original = globalThis.fetch;
+  let sent;
+  globalThis.fetch = async (url, opts) => {
+    const request = JSON.parse(opts.body);
+    sent = { url, request };
+    const result = reply(request.model, false);
+    result.status = 'incomplete';
+    result.incomplete_details = { reason: 'reasoning_deadline_exceeded' };
+    result.output.unshift({ type: 'reasoning_deadline', deadline: 123456 });
+    const events = [{ type: 'response.created', response: result },
+      { type: 'response.output_text.delta', delta: 'Que signifie' },
+      { type: 'response.incomplete', response: result }];
+    return new Response(events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''));
+  };
+  try {
+    const headers = { 'Idempotency-Key': 'persistent-one', 'X-LingoFusion-Client-Token': 'lf_play_secure_649f7' };
+    const request = { model: 'LingoFusion Ultra', persistent: true, stream: true,
+      max_completion_tokens: 16384, messages: [{ role: 'user', content: source }] };
+    const r = await h.api('/api/playground/chat', request, email, headers);
+    const data = await r.text();
+    assert.equal(r.status, 200, data);
+    assert.equal(sent.url, 'https://api.openai.com/v1/responses');
+    assert.equal(sent.request.model, 'gpt-6.3-astra');
+    assert.deepEqual(sent.request.tools, [{ type: 'clock' }]);
+    assert.deepEqual(sent.request.reasoning, { experimental: { persistent: { deadline: '24h' } } });
+    assert.equal(sent.request.max_output_tokens, 16384);
+    assert.equal(sent.request.reasoning_effort, undefined);
+    assert.match(data, /Que signifie/);
+    assert.match(data, /reasoning_deadline_exceeded/);
+    assert.match(data, /"web_search_cost_usd":0/);
+    assert.match(data, /"balance_usd":9\./);
+  } finally { globalThis.fetch = original; }
+});

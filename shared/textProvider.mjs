@@ -12,7 +12,8 @@ function chatResult(response) {
     .map(x => ({url:x.url,title:x.title || x.url})).slice(0,20);
   const content = (response.output || []).filter(x => x.type === 'message')
     .flatMap(x => x.content || []).filter(x => x.type === 'output_text').map(x => x.text).join('');
-  return { id: response.id, model: response.model, service_tier: response.service_tier,
+  return { ...(response.status === 'incomplete' ? { incomplete_reason: response.incomplete_details?.reason || 'incomplete' } : {}),
+    id: response.id, model: response.model, service_tier: response.service_tier,
     web_search_sources: sources, web_search_call_count: toolCalls.length,
     web_search_calls: (response.output || []).filter(x => x.type === 'web_search_call' && x.action?.type === 'search').length,
     choices: [{ index: 0, message: { role: 'assistant', content },
@@ -38,7 +39,7 @@ export async function fetchTextProvider(prepared, options, providerFetch = fetch
       }),
     });
   }
-  if (prepared.mode !== 'ultrafast' && !prepared.webSearch) {
+  if (prepared.mode !== 'ultrafast' && !prepared.webSearch && !prepared.persistent) {
     return providerFetch(endpoint, { ...options, body: JSON.stringify(payload) });
   }
   if (endpoint !== 'https://api.openai.com/v1/chat/completions') throw new Error('Unverified Ultrafast endpoint');
@@ -46,10 +47,11 @@ export async function fetchTextProvider(prepared, options, providerFetch = fetch
     content: Array.isArray(message.content) ? message.content.map(part => ({ ...part, type: 'input_text' })) : message.content }));
   const response = await providerFetch('https://api.openai.com/v1/responses', { ...options,
     body: JSON.stringify({ model: payload.model, input, stream: payload.stream,
-      service_tier: prepared.webSearch ? 'default' : 'ultrafast',
+      service_tier: payload.service_tier,
+      ...(prepared.persistent ? { tools: [{ type: 'clock' }] } : {}),
       ...(prepared.webSearch ? { tools: [{type:'web_search',search_context_size:'low'}], tool_choice:'auto', max_tool_calls:1, parallel_tool_calls:false } : {}),
       max_output_tokens: payload.max_completion_tokens,
-      reasoning: { effort: payload.reasoning_effort },
+      reasoning: prepared.persistent ? payload.reasoning : { effort: payload.reasoning_effort },
       prompt_cache_options: payload.prompt_cache_options }) });
   if (!response.ok) return response;
   if (!payload.stream) return Response.json(chatResult(await response.json()));
