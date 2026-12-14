@@ -38,12 +38,15 @@ export async function meteredText(request, env, auth, respond, quoteOnly = false
   if (quoteOnly) {
     const { maximum, policy, userTokens } = prepared;
     return respond({ model: policy.model, pricing_version: TEXT_PRICING_VERSION,
-    maximum_cost_usd: maximum.cost_usd, maximum_service_fee_usd: 0,
+    maximum_cost_usd: maximum.cost_usd,
+    ...(prepared.webSearch ? { initial_reservation_usd: maximum.cost_usd, additional_searches_metered: true } : {}), maximum_service_fee_usd: 0,
     estimated_input_tokens: prepared.exactInputCount ? prepared.systemTokens + prepared.userTokenUpperBound + prepared.payload.messages.length * 3 + 3 : null,
     input_tokens: maximum.billed_input_tokens, customer_input_tokens: prepared.exactInputCount ? userTokens : null, input_count_is_upper_bound: !policy.conversationInputOnly || !prepared.exactInputCount, instruction_tokens_estimate: prepared.systemTokens, max_completion_tokens: prepared.maxOutput,
     billed_input_tokens: maximum.billed_input_tokens,
     promotion: prepared.promotion || null,
-    notice: policy.conversationInputOnly
+    notice: prepared.webSearch
+      ? 'The quote covers the initial reservation. Each successful search costs $0.01 plus translation tokens. Set max_cost_usd to limit additional holds.'
+      : policy.conversationInputOnly
       ? 'Conversation input and generated output are billed. The system prompt and message framing are excluded.'
       : 'Total input is billed at the published input rate. Output includes reasoning. No additional service fee. Final token charges round up once to six decimal USD places.' });
   }
@@ -86,6 +89,10 @@ export async function meteredText(request, env, auth, respond, quoteOnly = false
       catch { await uncertain(); return respond({ error: 'usage_requires_reconciliation', operation_id: operationId }, 502); }
       return respond({ error: AUTO_FAILED, operation_id: operationId, message: 'No translation was run or charged. Retry with a new Idempotency-Key.' }, 502);
     }
+  }
+  if (prepared.webSearch) {
+    prepared.extendSearch = async maximumMicros =>
+      (await billing(env, { action: 'usageExtendSearch', ...identity, maximumMicros })).funded;
   }
   const { policy, payload, userTokens } = prepared;
   const apiKey = keyFor(policy);
@@ -135,7 +142,7 @@ export async function meteredText(request, env, auth, respond, quoteOnly = false
   const stream = new ReadableStream({
     async start(controller) {
       const emit = value => { if (!cancelled) controller.enqueue(encoder.encode(`data: ${JSON.stringify(value)}\n\n`)); };
-      const heartbeat = prepared.persistent ? setInterval(() => {
+      const heartbeat = prepared.persistent || prepared.webSearch ? setInterval(() => {
         if (!cancelled) controller.enqueue(encoder.encode(': working\n\n'));
       }, 15000) : null;
       let buffer = '', text = '', evidence = null, chunks = 0, finishReason = 'stop', providerId = null, providerModel = null;
@@ -172,7 +179,7 @@ export async function meteredText(request, env, auth, respond, quoteOnly = false
       } catch (e) { await uncertain(); if (!cancelled) { emit({ error: 'usage_requires_reconciliation', operation_id: operationId }); controller.close(); } }
       finally { if (heartbeat !== null) clearInterval(heartbeat); completeDrain(); }
     },
-    cancel() { cancelled = true; },
+    cancel() { cancelled = true; prepared.stopSearch = true; },
   });
   return new Response(stream, { headers: { ...Object.fromEntries(respond({}).headers), 'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache', 'X-LingoFusion-Operation-Id': operationId, 'Access-Control-Expose-Headers': 'X-LingoFusion-Operation-Id' } });

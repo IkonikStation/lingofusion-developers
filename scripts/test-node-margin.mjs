@@ -6,6 +6,7 @@ import {
   prepareNodeTextRequest,
   quoteNodeTextRequest,
   reserveNodeTextUsage,
+  extendNodeSearch,
   settleNodeTextUsage,
   markNodeTextUncertain,
   settleSimulatedTextUsage,
@@ -502,4 +503,17 @@ test("reservation: allows idempotent replay when balance is zero", () => {
     maximumMicros: prepared.maximum.chargeMicros
   });
   assert.equal(newRes.error, "insufficient_quota");
+});
+
+test('Node search hold only reserves the difference and cannot overdraw the balance', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec("CREATE TABLE users (id TEXT PRIMARY KEY, balance_usd NUMERIC NOT NULL); INSERT INTO users VALUES ('u', 1);");
+  const identity = { userId: 'u', operationId: 'search', fingerprint: 'fp' };
+  reserveNodeTextUsage(db, { ...identity, maximumMicros: 100000 });
+  assert.equal(extendNodeSearch(db, identity, 300000), true);
+  assert.equal(extendNodeSearch(db, identity, 300000), true);
+  assert.equal(extendNodeSearch(db, identity, 1100000), false);
+  assert.equal(db.prepare('SELECT balance_usd FROM users').get().balance_usd, 0.7);
+  assert.equal(db.prepare('SELECT maximum_micros FROM text_usage_reservations').get().maximum_micros, 300000);
+  db.close();
 });

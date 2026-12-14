@@ -79,6 +79,7 @@ import {
 } from "../../shared/voiceFlashLite.mjs";
 
 type TranslationRun = {
+  webSearchCalls?: number;
   webSearchSources?: Array<{url:string; title:string}>;
   serviceFeeUsd?: number;
   id: string;
@@ -262,6 +263,7 @@ export function PlaygroundPage({
   const [speedMode, setSpeedMode] = useState<"default" | "fast" | "ultrafast">("default");
   const [temperature, setTemperature] = useState<number>(0.7);
   const [proReasoningEnabled, setProReasoningEnabled] = useState<boolean>(false);
+  const [lookupBudget, setLookupBudget] = useState("");
   const [allowWebSearch, setAllowWebSearch] = useState<boolean>(false);
   const [streamToggle, setStreamToggle] = useState<boolean>(true);
 
@@ -769,11 +771,12 @@ export function PlaygroundPage({
   }, [activeModel.model_id, speedMode]);
 
   // Live token estimate & pricing calculator while typing in Playground
+  const lookupCap = allowWebSearch && lookupBudget.trim() ? Number(lookupBudget) : undefined;
   const textQuoteBody = JSON.stringify(isAuto ? autoPayload : { model: activeModel.model_id,
     from_language: fromLanguage, to_language: toLanguage,
     messages: [{ role: "user", content: userInput.trim() }], pricing_mode: speedMode,
     reasoning_enabled: activeModel.model_id === "LingoFusion Pro" && proReasoningEnabled,
-    allow_web_search: allowWebSearch, max_completion_tokens: outputTokenLimit });
+    max_cost_usd: lookupCap, allow_web_search: allowWebSearch, max_completion_tokens: outputTokenLimit });
   useEffect(() => {
     setTextPriceQuote(null);
     setTextPriceError(null);
@@ -917,7 +920,7 @@ export function PlaygroundPage({
       stream: effectiveStream,
       pricing_mode: effectiveSpeedMode,
       max_completion_tokens: outputTokenLimit,
-      max_cost_usd: textPriceQuote?.maximum_cost_usd,
+      max_cost_usd: allowWebSearch ? lookupCap ?? (unlimitedBalance ? undefined : liveBalance) : textPriceQuote?.maximum_cost_usd,
       ...(["LingoFusion", "LingoFusion Lite"].includes(activeModel.model_id) && !allowWebSearch ? { temperature } : {}),
       ...(allowWebSearch ? { allow_web_search: true } : {}),
       ...(activeModel.model_id === "LingoFusion Pro" && proReasoningEnabled
@@ -997,6 +1000,7 @@ export function PlaygroundPage({
           id: string;
           model: string;
           provider?: string;
+          web_search_calls?: number;
           web_search_sources?: Array<{url:string;title:string}>;
           choices: Array<{ message: { content: string } }>;
           usage: {
@@ -1020,6 +1024,7 @@ export function PlaygroundPage({
         const completedRun: TranslationRun = {
           ...initialRun,
           outputText: fullContent,
+          webSearchCalls: response.web_search_calls,
           webSearchSources: response.web_search_sources,
           promptTokens: pTokens,
           completionTokens: cTokens,
@@ -1091,7 +1096,7 @@ export function PlaygroundPage({
       const decoder = new TextDecoder();
       let buffer = "";
       let accumulatedText = "";
-      const prompt = buildPromptMessages({ modelName: activeModel.model_id, fromLanguage, toLanguage, tone: "Natural (Default)" }, activeModel.upstream_model_name !== "qwen/qwen3.7-flash");
+      const prompt = buildPromptMessages({ webSearch: allowWebSearch, modelName: activeModel.model_id, fromLanguage, toLanguage, tone: "Natural (Default)" }, activeModel.upstream_model_name !== "qwen/qwen3.7-flash");
       let promptTokens = countTokens(prompt.text + (allowWebSearch ? "\n\n" + LOOKUP_POLICY : "")) + countTokens(currentInput) + (prompt.messages.length + 1) * 3 + 3;
       let receivedInputUsage = false;
       let completionTokens = 0;
@@ -1122,7 +1127,7 @@ export function PlaygroundPage({
                   ? "Persistent mode reached its deadline. The translation may be incomplete."
                   : "Persistent mode ended before the translation was complete. Check the output and usage.");
               }
-              if (Number.isInteger(parsed.web_search_calls) && parsed.web_search_calls >= 0 && parsed.web_search_calls <= 1) liveSearchCalls = parsed.web_search_calls;
+              if (Number.isSafeInteger(parsed.web_search_calls) && parsed.web_search_calls >= 0) liveSearchCalls = parsed.web_search_calls;
               const deltaContent = parsed.choices?.[0]?.delta?.content;
               if (typeof deltaContent === "string" && deltaContent.length > 0) {
                 accumulatedText += deltaContent;
@@ -1189,6 +1194,7 @@ export function PlaygroundPage({
       const completedRun: TranslationRun = {
         ...initialRun,
         outputText: accumulatedText,
+        webSearchCalls: liveSearchCalls,
         webSearchSources: finalWebSearchSources,
         promptTokens,
         completionTokens,
@@ -1260,6 +1266,7 @@ export function PlaygroundPage({
       if (result.from_language) setFromLanguage(result.from_language);
       if (result.to_language) setToLanguage(result.to_language);
       setLatestRun({ id: result.id, model: result.model, selectedModel, fromLanguage: result.from_language || fromLanguage, toLanguage: result.to_language || toLanguage,
+        webSearchCalls: result.web_search_calls,
         webSearchSources: result.web_search_sources, inputText: userInput, outputText: output, promptTokens: pTokens,
         completionTokens: cTokens, costUsd: data.cost_usd,
         serviceFeeUsd: result.service_fee_usd, createdAt: new Date().toISOString(), streaming: false });
@@ -2941,7 +2948,15 @@ export function PlaygroundPage({
                         onChange={(enabled) => { setAllowWebSearch(enabled); if (enabled) setSpeedMode("default"); }}
                         testId="playground-web-search-toggle"
                       />
-                          <p className="px-2.5 text-[11px] leading-5 text-neutral-500">DeepSeek receives the lookup query. Up to one search at ${getWebSearchCallRateUsd().toFixed(2)} per call, plus token usage. No search fee for failed or empty lookups.</p>
+                          <p className="px-2.5 text-[11px] leading-5 text-neutral-500">The model can send multiple queries to DeepSeek to verify translations. Each successful search costs ${getWebSearchCallRateUsd().toFixed(2)} plus token usage. Empty or failed searches have no search fee.</p>
+                          {allowWebSearch && (
+                            <label className="flex items-center justify-between gap-2 px-2.5 py-2 text-xs">
+                              Translation budget (USD)
+                              <input type="number" min="0" step="any" className="w-28 rounded border bg-transparent px-2 py-1 text-right"
+                                placeholder={unlimitedBalance ? "Optional" : "Balance"}
+                                value={lookupBudget} onChange={event => setLookupBudget(event.target.value)} />
+                            </label>
+                          )}
                         </>
                       )}
                       {activeModel.model_id === "LingoFusion Pro" && (
@@ -3080,6 +3095,7 @@ export function PlaygroundPage({
               {mode === "text" && latestRun?.outputText && latestRun.inputText === userInput.trim() && (
                 <div className="mt-2 text-right text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400" role="status" aria-label="Translation price" title={latestRun.streaming || latestRun.aborted ? "Live total estimates input and visible output. Provider-only usage, including reasoning, is confirmed at completion." : "Verified final cost from provider usage."}>
                   {latestRun.selectedModel && <span className="mr-2">Selected model: {latestRun.selectedModel}</span>}
+                  {Boolean(latestRun.webSearchCalls) && <span className="mr-2">{latestRun.webSearchCalls} paid {latestRun.webSearchCalls === 1 ? "search" : "searches"}</span>}
                   Cost: ${formatCostBadge(latestRun.costUsd)}
                   {Boolean(latestRun.webSearchSources?.length) && <div className="mt-1 flex flex-wrap justify-end gap-2"><span>Lookup sources:</span>{latestRun.webSearchSources?.map((source,index) => <a key={source.url+index} href={source.url} target="_blank" rel="noopener noreferrer" className="underline">{source.title}</a>)}</div>}
                 </div>
@@ -3088,6 +3104,11 @@ export function PlaygroundPage({
 
         {mode === "text" && isAuto && autoAvailable === false && (
           <p role="status" className="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-400 sm:px-5">LingoFusion Auto isn’t available on this API server yet. Select another model to translate now.</p>
+        )}
+        {mode === "text" && !isAuto && allowWebSearch && (
+          <p className="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-400 sm:px-5">
+            Web search can run multiple times at ${getWebSearchCallRateUsd().toFixed(2)} per successful search plus tokens.{lookupCap !== undefined ? ` Total budget $${lookupBudget}.` : !unlimitedBalance && " Charges can use your available balance."}
+          </p>
         )}
         {mode === "text" && isAuto && textPriceQuote?.key === textQuoteBody && (
           <p className="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-400 sm:px-5">

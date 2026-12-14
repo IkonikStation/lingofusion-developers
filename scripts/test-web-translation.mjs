@@ -38,6 +38,7 @@ test('without a requested lookup only the translator runs, with no search fee', 
       assert.equal(url, 'https://api.openai.com/v1/responses');
       const p = JSON.parse(options.body);
       assert.equal(p.model, prepared.policy.upstream);
+      assert.doesNotMatch(JSON.stringify(p.input), /External lookup is unavailable|at most one targeted lookup/);
       assert.deepEqual(p.tools.map(t => t.type), prepared.persistent ? ['function', 'clock'] : ['function']);
       assert.equal(p.tools[0].name, 'lookup_terminology');
       assert.equal(p.parallel_tool_calls, false);
@@ -78,7 +79,7 @@ for (const stream of [false, true]) test('one standalone DeepSeek lookup, combin
     assert.equal(calls[1].headers.Authorization, 'Bearer search-only');
     assert.equal(calls[2].p.previous_response_id, 'start');
     assert.equal(calls[2].p.max_output_tokens, 502);
-    assert.deepEqual(calls[2].p.tools, []);
+    assert.equal(calls[2].p.tools[0].name, 'lookup_terminology');
     assert.match(calls[2].p.input[0].output, /rare word/);
     const receipt = await billing(h.env, { action: 'usageStatus', email, operationId: 'lookup-one' });
     assert.equal(receipt.status, 'settled', text);
@@ -98,10 +99,10 @@ test('empty and failed lookups continue Ultra with the clock and no search charg
     const prepared = prepareTextRequest(body('LingoFusion Ultra')), calls = [];
     const r = await fetchTextProvider(prepared, {}, fixture(calls, results, false), undefined, 'fixture');
     const data = await r.json();
-    assert.deepEqual(calls[2].p.tools, [{ type: 'clock' }]);
+    assert.deepEqual(calls[2].p.tools.map(t => t.type), results ? ['function', 'clock'] : ['clock']);
     assert.equal(verifyAndPrice(prepared, data).web_search_cost_usd, 0);
     assert.equal(data.web_search_status, results ? 'empty' : 'unavailable');
-    assert.throws(() => verifyAndPrice(prepared, { ...data, web_search_call_count: 2 }), /limit/);
+    assert.throws(() => verifyAndPrice(prepared, { ...data, web_search_calls: 2 }), /Unverified/);
   }
 });
 test('Ultra always uses persistent reasoning regardless of legacy effort controls', () => {
@@ -153,3 +154,57 @@ test('Ultra Persistent uses the hosted clock, streams and settles even at deadli
     assert.match(data, /"balance_usd":9\./);
   } finally { globalThis.fetch = original; }
 });
+
+for (const stream of [false, true]) for (const limit of ['none', 'balance', 'cap', 'duplicate']) {
+  test(`multi-search ${stream ? 'stream' : 'JSON'} with ${limit} constraint`, async t => {
+    const h = harness(), email = 'multi@example.invalid';
+    const request = { ...body('LingoFusion'), stream };
+    const initial = prepareTextRequest(request).maximum.cost_usd;
+    if (limit === 'cap') request.max_cost_usd = initial;
+    const balance = limit === 'balance' ? initial : 10;
+    h.records.set('user_balance:' + email, String(balance));
+    h.env.OPENAI_API_KEY = 'synthetic-only';
+    h.env.DEEPSEEK_API_KEY = 'search-only';
+    const headers = { 'Idempotency-Key': 'multi', 'X-LingoFusion-Client-Token': 'lf_play_secure_649f7' };
+    let turns = 0, searches = 0;
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+      if (url === searchUrl) {
+        searches++;
+        return Response.json({ results: searches === 2 ? [] : [result, { ...result, url: result.url + searches }] });
+      }
+      const p = JSON.parse(options.body);
+      if (turns) assert.equal(p.previous_response_id, 'turn' + turns);
+      assert.equal(p.max_output_tokens, 512 - turns * 10);
+      const useTool = p.tools.some(t => t.name === 'lookup_terminology') && turns < 12;
+      const response = reply(p.model, useTool);
+      response.id = 'turn' + (++turns);
+      if (useTool) response.output[0].arguments = JSON.stringify({ query: limit === 'duplicate' ? query : query + turns });
+      if (!stream) return Response.json(response);
+      const events = [{ type: 'response.created', response }];
+      if (!useTool) events.push({ type: 'response.output_text.delta', delta: 'Que signifie ce terme ?' });
+      events.push({ type: 'response.completed', response });
+      return new Response(events.map(e => 'data: ' + JSON.stringify(e) + '\n\n').join(''));
+    });
+    for (let repeat = 0; repeat < 2; repeat++) {
+      const r = await h.api('/api/playground/chat', request, email, headers);
+      const text = await r.text();
+      assert.equal(r.status, 200, text);
+      assert.match(text, /Que signifie/);
+      if (limit === 'none') assert.equal(searches, 12);
+      else if (limit === 'duplicate') assert.equal(searches, 1);
+      else assert.ok(searches > 1 && searches < 12);
+      const billed = searches - Number(searches >= 2);
+      const receipt = await billing(h.env, { action: 'usageStatus', email, operationId: 'multi' });
+      assert.equal(receipt.status, 'settled');
+      assert.equal(receipt.result.web_search_calls, billed);
+      assert.equal(receipt.result.web_search_sources.length, billed + 1);
+      assert.equal(receipt.result.usage.prompt_tokens, turns * 4000);
+      assert.equal(receipt.result.usage.completion_tokens_details.reasoning_tokens, turns * 3);
+      const costMicros = turns * 4050 + billed * 10000;
+      assert.equal(receipt.billed_usd, costMicros / 1e6);
+      assert.equal(receipt.balance_usd, (Math.round(balance * 1e6) - costMicros) / 1e6);
+      if (limit === 'cap') assert.ok(receipt.billed_usd <= initial);
+      if (limit === 'none') assert.ok(receipt.billed_usd > initial);
+    }
+  });
+}

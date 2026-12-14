@@ -42,7 +42,7 @@ export function prepareTextRequest(body, count = byteBound, exact = false, nowMs
   const cacheWritesEnabled = !(mode === 'ultrafast' && policy.key === 'LingoFusion Pro Reasoning');
   const prompt = policy.model === 'Ask LingoFusion'
     ? { text: ASK_LINGOFUSION_PROMPT, messages: [{ role: 'system', content: ASK_LINGOFUSION_PROMPT }] }
-    : buildPromptMessages(settings, policy.provider !== 'openrouter' && cacheWritesEnabled);
+    : buildPromptMessages({ ...settings, webSearch }, policy.provider !== 'openrouter' && cacheWritesEnabled);
   if (!cacheWritesEnabled) prompt.cacheOptions = { mode: 'explicit', ttl: '30m' };
   const system = prompt.text + (webSearch ? "\n\n" + LOOKUP_POLICY : "");
   if (webSearch) prompt.messages.push({role: "system", content: LOOKUP_POLICY});
@@ -85,7 +85,7 @@ export function prepareTextRequest(body, count = byteBound, exact = false, nowMs
     if (!Number.isFinite(body.temperature) || body.temperature < 0 || body.temperature > 2) throw new Error('Temperature must be between 0 and 2');
     payload.temperature = body.temperature;
   }
-  return { persistent, cacheWritesEnabled, webSearch, searchFeeMicros: webSearch ? SEARCH_FEE_MICROS : 0, exactInputCount: exact, userTokenUpperBound, policy: effectivePolicy, promotion: effectivePolicy.promotion, acceptedAtMs, acceptedAt: new Date(acceptedAtMs).toISOString(), mode, pricingVersion: TEXT_PRICING_VERSION, userTokens, systemTokens, system, rawMaximum, maxOutput, longContext, maximum, payload, settings };
+  return { spendingCap: body.max_cost_usd, persistent, cacheWritesEnabled, webSearch, searchFeeMicros: webSearch ? SEARCH_FEE_MICROS : 0, exactInputCount: exact, userTokenUpperBound, policy: effectivePolicy, promotion: effectivePolicy.promotion, acceptedAtMs, acceptedAt: new Date(acceptedAtMs).toISOString(), mode, pricingVersion: TEXT_PRICING_VERSION, userTokens, systemTokens, system, rawMaximum, maxOutput, longContext, maximum, payload, settings };
 }
 
 export function verifyAndPrice(prepared, data) {
@@ -124,10 +124,14 @@ export function verifyAndPrice(prepared, data) {
     longContext: actualLongContext });
   price.promotion = settledPolicy.promotion;
   if (prepared.webSearch) {
-    if (data.web_search_call_count !== 0 && data.web_search_call_count !== 1) throw new Error('Search call limit exceeded');
-    if (!Number.isInteger(data.web_search_calls) || data.web_search_calls < 0 || data.web_search_calls > 1) throw new Error('Unverified search usage');
+    if (!Number.isSafeInteger(data.web_search_call_count) || data.web_search_call_count < 0 ||
+        !Number.isSafeInteger(data.web_search_calls) || data.web_search_calls < 0 ||
+        data.web_search_calls > data.web_search_call_count) throw new Error('Unverified search usage');
     const fee = data.web_search_calls * prepared.searchFeeMicros;
     price.chargeMicros += fee; price.cost_usd = price.chargeMicros / 1e6; price.web_search_cost_usd = fee / 1e6;
+    if (!Number.isSafeInteger(price.chargeMicros) || price.chargeMicros > prepared.maximum.chargeMicros) {
+      throw new Error('Search usage exceeds reservation');
+    }
     price.provider_cost_upper_bound_usd += data.web_search_calls * 0.00075;
     price.gross_profit_lower_bound_usd = price.cost_usd - price.provider_cost_upper_bound_usd;
   }

@@ -767,6 +767,7 @@ async function runChatCompletionBrowser(state: BrowserState, options?: RequestIn
   let replyText = "";
   let completionTokens = 0;
   let reasoningTokens = 0;
+  let webSearchCalls = 0;
   let webSearchSources: Array<{url:string;title:string}> = [];
   let serverSettlement: { cost_usd: number; balance_usd: number; service_fee_usd: number } | null = null;
 
@@ -838,6 +839,7 @@ async function runChatCompletionBrowser(state: BrowserState, options?: RequestIn
         if (!Number.isSafeInteger(completionTokens) || completionTokens < 0) fail("Server output usage missing");
         reasoningTokens = upstreamData.usage.completion_tokens_details?.reasoning_tokens ?? 0;
         if (!Number.isFinite(upstreamData.cost_usd) || !Number.isFinite(upstreamData.balance_usd)) fail("Server billing receipt missing");
+        webSearchCalls = upstreamData.web_search_calls ?? 0;
         webSearchSources = upstreamData.web_search_sources || [];
         serverSettlement = { cost_usd: upstreamData.cost_usd, balance_usd: upstreamData.balance_usd, service_fee_usd: upstreamData.service_fee_usd || 0 };
         if (typeof upstreamData.operation_id === "string") clearTextOperation(upstreamData.operation_id);
@@ -908,6 +910,7 @@ async function runChatCompletionBrowser(state: BrowserState, options?: RequestIn
     provider: modelPricing.provider,
     upstream_model: routing.upstreamModel,
     upstream_display_model: routing.displayModel,
+    web_search_calls: webSearchCalls,
     web_search_sources: webSearchSources,
     allow_web_search: routing.webSearch,
     ...(routing.reasoning ? { reasoning: routing.reasoning } : {}),

@@ -54,6 +54,7 @@ export function quoteNodeTextRequest(body, defaultModelName = "LingoFusion", now
     model: prepared.policy.model,
     pricing_version: TEXT_PRICING_VERSION,
     maximum_cost_usd: prepared.maximum.cost_usd,
+    ...(prepared.webSearch ? { initial_reservation_usd: prepared.maximum.cost_usd, additional_searches_metered: true } : {}),
     maximum_service_fee_usd: 0,
     input_tokens: prepared.maximum.billed_input_tokens,
     customer_input_tokens: prepared.userTokens,
@@ -61,7 +62,9 @@ export function quoteNodeTextRequest(body, defaultModelName = "LingoFusion", now
     max_completion_tokens: prepared.maxOutput,
     billed_input_tokens: prepared.maximum.billed_input_tokens,
     promotion: prepared.promotion || null,
-    notice: prepared.policy.conversationInputOnly
+    notice: prepared.webSearch
+      ? 'The quote covers the initial reservation. Each successful search costs $0.01 plus translation tokens. Set max_cost_usd to limit additional holds.'
+      : prepared.policy.conversationInputOnly
       ? "Conversation input and generated output are billed. The system prompt and message framing are excluded."
       : "Total input is billed at the published input rate. Output includes reasoning. No additional service fee. Final token charges round up once to six decimal USD places.",
   };
@@ -128,6 +131,30 @@ export function reserveNodeTextUsage(sqlDb, { userId, operationId, fingerprint, 
   } catch (err) {
     try { sqlDb.exec("ROLLBACK"); } catch {}
     throw err;
+  }
+}
+
+export function extendNodeSearch(sqlDb, { userId, operationId, fingerprint }, maximumMicros) {
+  if (!Number.isSafeInteger(maximumMicros) || maximumMicros <= 0) throw new Error("Invalid search reservation");
+  sqlDb.exec("BEGIN IMMEDIATE TRANSACTION");
+  try {
+    const prior = sqlDb.prepare("SELECT maximum_micros FROM text_usage_reservations WHERE operation_id = ? AND user_id = ? AND fingerprint = ? AND status = 'reserved'")
+      .get(operationId, userId, fingerprint);
+    if (!prior) throw new Error("Missing search reservation");
+    const extra = (maximumMicros - prior.maximum_micros) / 1e6;
+    if (extra > 0) {
+      const debit = sqlDb.prepare("UPDATE users SET balance_usd = ROUND(balance_usd - ?, 6) WHERE id = ? AND balance_usd >= ?").run(extra, userId, extra);
+      if (!debit.changes) {
+        sqlDb.exec("ROLLBACK");
+        return false;
+      }
+      sqlDb.prepare("UPDATE text_usage_reservations SET maximum_micros = ? WHERE operation_id = ?").run(maximumMicros, operationId);
+    }
+    sqlDb.exec("COMMIT");
+    return true;
+  } catch (error) {
+    sqlDb.exec("ROLLBACK");
+    throw error;
   }
 }
 

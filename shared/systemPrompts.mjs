@@ -33,6 +33,7 @@ SELECTED LANGUAGES
 Translate from ${sourceLang} to ${targetLang}.${toneInstruction}`;
 }
 function buildUltraLingoFusionPrompt({
+  webSearch,
   fromLanguage,
   toLanguage
 }) {
@@ -434,7 +435,7 @@ SELECTED LANGUAGES
 Translate from ${sourceLang} into ${targetLang}.
 
 EXTERNAL VERIFICATION AVAILABILITY
-External lookup is unavailable for this request. Translate using the available context, preserve unresolved ambiguity, and do not claim to have verified externally.`;
+${webSearch ? "Use lookup_terminology when verification improves accuracy." : "External lookup is unavailable for this request. Translate using the available context, preserve unresolved ambiguity, and do not claim to have verified externally."}`;
 }
 function buildExplainFusionPrompt({
   toLanguage
@@ -645,6 +646,7 @@ function buildImageTranslationInstruction({
 TASK: Detect all human-readable text contained in the supplied image and translate it from ${sourceLang} into ${targetLang}. Reproduce the image with each translated string drawn in place of the original, matching the original position, alignment, layout, typography, colour, and visual style as closely as possible. Leave non-text regions untouched. Return only the translated image.`;
 }
 function buildModelSystemPrompt({
+  webSearch = false,
   modelName = "LingoFusion",
   fromLanguage = "English",
   toLanguage = "French",
@@ -652,7 +654,7 @@ function buildModelSystemPrompt({
 } = {}) {
   const normName = String(modelName || "").trim();
   if (normName === "LingoFusion Ultra") {
-    return buildUltraLingoFusionPrompt({ fromLanguage, toLanguage });
+    return buildUltraLingoFusionPrompt({ fromLanguage, toLanguage, webSearch });
   }
   if (normName === "ExplainFusion" || normName === "LingoFusion Explain") {
     return buildExplainFusionPrompt({ toLanguage });

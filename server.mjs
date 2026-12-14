@@ -17,6 +17,7 @@ import {
   prepareNodeTextRequest,
   quoteNodeTextRequest,
   reserveNodeTextUsage,
+  extendNodeSearch,
   releaseNodeAutoReservation,
   settleNodeTextUsage,
   markNodeTextUncertain,
@@ -2734,6 +2735,7 @@ async function handleChatCompletions({ req, res, body, user, apiKeyId, source, d
   const fingerprint = hashFingerprint({ pricingVersion: prepared.pricingVersion, payload: prepared.payload, mode: prepared.mode });
 
   if (upstreamConfig) {
+    if (prepared.webSearch) prepared.extendSearch = amount => extendNodeSearch(sqlDb, { userId: user.id, operationId, fingerprint }, amount);
     const reservation = reserveNodeTextUsage(sqlDb, {
       userId: user.id,
       operationId,
@@ -2787,6 +2789,7 @@ async function handleChatCompletions({ req, res, body, user, apiKeyId, source, d
       let clientAborted = false;
       res.on("close", () => {
         clientAborted = true;
+        prepared.stopSearch = true;
       });
 
       let upstreamRes;
@@ -4375,6 +4378,7 @@ async function route(req, res) {
         const operationId = idempotencyKey || requestId;
         const fingerprint = hashFingerprint({ pricingVersion: prepared.pricingVersion, payload: prepared.payload, mode: prepared.mode, format: "translate" });
 
+        if (prepared.webSearch) prepared.extendSearch = amount => extendNodeSearch(sqlDb, { userId: auth.user.id, operationId, fingerprint }, amount);
         const reservation = reserveNodeTextUsage(sqlDb, {
           userId: auth.user.id,
           operationId,

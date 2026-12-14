@@ -208,7 +208,7 @@ export class BillingLedger {
           await this.write({ ...receiptEntries, [key]: { ...prior, status: 'settled', actualMicros: recoveredMicros, billedMicros: prior.unlimited ? 0 : recoveredMicros, result, evidence: recoveryEvidence } }, { [email]: balance });
           return Response.json({ result, balance_usd: balance });
         }
-        if (['usageReserve', 'usageFinish', 'usageUncertain', 'usageReleaseUnsentAuto', 'usageClaimLive', 'usageLiveCheckpoint'].includes(action)) {
+        if (['usageReserve', 'usageExtendSearch', 'usageFinish', 'usageUncertain', 'usageReleaseUnsentAuto', 'usageClaimLive', 'usageLiveCheckpoint'].includes(action)) {
           if (!email || !operationId || operationId.length > 100 || !fingerprint) throw new Error('Invalid usage identity.');
           const key = `meteredUsage:${email}:${operationId}`;
           const prior = await storage.get(key);
@@ -225,6 +225,18 @@ export class BillingLedger {
             return Response.json({ ...record, replay: false });
           }
           if (!prior) throw new Error('Unknown reservation.');
+          if (action === 'usageExtendSearch') {
+            if (prior.status !== 'dispatched' || !Number.isSafeInteger(maximumMicros) || maximumMicros <= 0) {
+              throw new Error('Invalid search reservation');
+            }
+            const extra = maximumMicros - prior.maximumMicros;
+            if (extra <= 0) return Response.json({ funded: true });
+            const available = Math.round((await this.initial(email)) * 1e6);
+            if (!prior.unlimited && available < extra) return Response.json({ funded: false });
+            await this.write({ [key]: { ...prior, maximumMicros } },
+              prior.unlimited ? {} : { [email]: (available - extra) / 1e6 });
+            return Response.json({ funded: true });
+          }
           if (action === 'usageReleaseUnsentAuto') {
             if (!fingerprint.startsWith(AUTO_FINGERPRINT_PREFIX) || !['dispatched', 'released'].includes(prior.status)) {
               throw new Error('Reservation cannot be released as unsent Auto.');

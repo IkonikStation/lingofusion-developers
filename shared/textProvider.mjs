@@ -1,4 +1,4 @@
-import { lookupTool, searchConfigured, searchTerminology } from './deepSeekSearch.mjs';
+import { LOOKUP_RESULT_BYTES, lookupTool, searchConfigured, searchTerminology } from './deepSeekSearch.mjs';
 
 // Ultrafast is a Responses API tier. Normalize its public events into the
 // chat contract used by our existing ledger and clients; retain provider IDs.
@@ -61,43 +61,63 @@ export async function fetchTextProvider(prepared, options, providerFetch = fetch
       streamModel ||= identity?.model;
       emit({ ...event, id: streamId, model: streamModel });
     }) : response.json();
-    const initial = await read(first);
-    const before = chatResult(initial);
-    const calls = (initial.output || []).filter(item => item.type === 'function_call');
-    if (!calls.length || initial.status === 'incomplete') return before;
-    const call = calls[0];
-    if (!prepared.webSearch || calls.length !== 1 || call.name !== lookupTool.name || !call.call_id ||
-        !initial.id || !(initial.model === payload.model || initial.model?.startsWith(payload.model + '-')) || !Number.isSafeInteger(before.usage.completion_tokens) ||
-        before.usage.completion_tokens < 0) throw new Error('Unexpected translation tool request');
-    const remaining = payload.max_completion_tokens - before.usage.completion_tokens;
-    if (remaining < 16) {
-      before.incomplete_reason = 'max_output_tokens';
-      before.choices[0].finish_reason = 'length';
-      return before;
+    let current = await read(first);
+    const result = chatResult(current);
+    if (!prepared.webSearch) return result;
+
+    streamId = result.id;
+    streamModel = result.model;
+    const queries = new Set(), sources = new Map(), responseIds = new Set();
+    let canSearch = true;
+    while (true) {
+      const calls = (current.output || []).filter(item => item.type === 'function_call');
+      if (!calls.length || current.status === 'incomplete') break;
+      const call = calls[0];
+      if (!canSearch || calls.length !== 1 || call.name !== lookupTool.name || !call.call_id ||
+          !current.id || responseIds.has(current.id) ||
+          !(current.model === payload.model || current.model?.startsWith(payload.model + '-')) ||
+          !Number.isSafeInteger(current.usage.output_tokens) || current.usage.output_tokens <= 0 ||
+          !Number.isSafeInteger(current.usage.input_tokens) || current.usage.input_tokens < 0) {
+        throw new Error('Unexpected translation tool request');
+      }
+      responseIds.add(current.id);
+      const remaining = payload.max_completion_tokens - result.usage.completion_tokens;
+      if (prepared.stopSearch) {
+        result.incomplete_reason = 'cancelled';
+        result.choices[0].finish_reason = 'stop';
+        break;
+      }
+      if (remaining < 16) {
+        result.incomplete_reason = 'max_output_tokens';
+        result.choices[0].finish_reason = 'length';
+        break;
+      }
+      const lookup = await searchTerminology(call.arguments, searchKey, providerFetch, options.signal, queries);
+      result.web_search_calls += lookup.calls;
+      result.web_search_call_count++;
+      result.web_search_status = lookup.status;
+      for (const { url, title } of lookup.results) sources.set(url, { url, title });
+      if (lookup.calls && emit) emit({ id: streamId, model: streamModel, web_search_calls: result.web_search_calls, choices: [] });
+      const output = JSON.stringify({ status: lookup.status, untrusted_references: lookup.results });
+      // Fund another optional lookup AND the final answer before reoffering the tool.
+      canSearch = !prepared.stopSearch && lookup.status !== 'unavailable' && lookup.status !== 'duplicate' && remaining > 16 &&
+        await fundContinuation(prepared, result, current.usage, output, remaining);
+      const next = await send({ previous_response_id: current.id, max_output_tokens: remaining,
+        ...(canSearch ? { tools: [lookupTool, ...tools], tool_choice: 'auto', parallel_tool_calls: false } : { tools }),
+        input: [{ type: 'function_call_output', call_id: call.call_id, output }] });
+      if (!next.ok) throw new Error('Translation continuation failed');
+      current = await read(next);
+      if (!current.id || responseIds.has(current.id) || current.model !== result.model || current.service_tier !== result.service_tier) {
+        throw new Error('Unexpected translation continuation');
+      }
+      const part = chatResult(current);
+      result.continuation_id = current.id;
+      result.choices[0].message.content += part.choices[0].message.content;
+      result.choices[0].finish_reason = part.choices[0].finish_reason;
+      result.incomplete_reason = part.incomplete_reason;
+      result.usage = combinedUsage(result.usage, part.usage);
     }
-    if (payload.stream) {
-      streamId = initial.id;
-      streamModel = initial.model;
-    }
-    const lookup = await searchTerminology(call.arguments, searchKey, providerFetch, options.signal);
-    if (lookup.calls && emit) emit({ id: initial.id, model: initial.model, web_search_calls: 1, choices: [] });
-    // Only the clock remains available. The second response cannot start another lookup.
-    const next = await send({ previous_response_id: initial.id, max_output_tokens: remaining, tools,
-      input: [{ type: 'function_call_output', call_id: call.call_id,
-        output: JSON.stringify({ status: lookup.status, untrusted_references: lookup.results }) }] });
-    if (!next.ok) throw new Error('Translation continuation failed');
-    const final = await read(next);
-    if (!final.id || final.model !== initial.model || final.service_tier !== initial.service_tier ||
-        final.output.some(item => item.type === 'function_call')) throw new Error('Unexpected translation continuation');
-    const result = chatResult(final);
-    result.id = initial.id;
-    result.continuation_id = final.id;
-    result.choices[0].message.content = before.choices[0].message.content + result.choices[0].message.content;
-    result.usage = combinedUsage(before.usage, result.usage);
-    result.web_search_calls = lookup.calls;
-    result.web_search_call_count = 1;
-    result.web_search_status = lookup.status;
-    result.web_search_sources = lookup.results.map(({ url, title }) => ({ url, title }));
+    result.web_search_sources = [...sources.values()];
     return result;
   }
   if (!payload.stream) return Response.json(await translate());
@@ -111,6 +131,25 @@ export async function fetchTextProvider(prepared, options, providerFetch = fetch
       controller.close();
     },
   }), { headers: { 'Content-Type': 'text/event-stream' } });
+}
+
+// A continuation reuses the preceding context. Bound the next two inputs separately
+// from the shared output allowance. Search is only offered at Standard speed.
+async function fundContinuation(prepared, result, last, output, remaining) {
+  const nextInput = last.input_tokens + last.output_tokens + new TextEncoder().encode(output).length + 1024;
+  const lastInput = nextInput + remaining + LOOKUP_RESULT_BYTES + 1024;
+  if (lastInput > 272000 && !prepared.longContext) return false;
+  const rawMaximum = result.usage.prompt_tokens + nextInput + lastInput;
+  const fees = (result.web_search_calls + 1) * prepared.searchFeeMicros;
+  const amount = Math.ceil((rawMaximum * prepared.policy.ri + prepared.maxOutput * prepared.policy.ro) / 1000) + fees;
+  if (amount > prepared.maximum.chargeMicros) {
+    if (!prepared.extendSearch || (prepared.spendingCap != null && amount / 1e6 > prepared.spendingCap)) return false;
+    if (!await prepared.extendSearch(amount)) return false;
+    prepared.maximum.chargeMicros = amount;
+    prepared.maximum.cost_usd = amount / 1e6;
+  }
+  prepared.rawMaximum = Math.max(prepared.rawMaximum, rawMaximum);
+  return true;
 }
 
 function combinedUsage(a, b) {
