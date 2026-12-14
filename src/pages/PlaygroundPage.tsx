@@ -3086,11 +3086,9 @@ export function PlaygroundPage({
         {mode === "text" && isAuto && autoAvailable === false && (
           <p role="status" className="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-400 sm:px-5">LingoFusion Auto isn’t available on this API server yet. Select another model to translate now.</p>
         )}
-        {mode === "text" && (isAuto || isUltra) && textPriceQuote?.key === textQuoteBody && (
+        {mode === "text" && isAuto && textPriceQuote?.key === textQuoteBody && (
           <p className="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-400 sm:px-5">
-            Maximum cost ${formatCostBadge(textPriceQuote.maximum_cost_usd)}. {isUltra
-              ? "Ultra uses persistent reasoning automatically. Keep this tab open. The 16,384-token output limit includes reasoning."
-              : "The actual charge depends on the selected model and token usage."}
+            Maximum cost ${formatCostBadge(textPriceQuote.maximum_cost_usd)}. The actual charge depends on the selected model and token usage.
           </p>
         )}
         {mode === "text" && textPriceError && userInput.trim() && (
