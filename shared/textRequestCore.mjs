@@ -93,6 +93,16 @@ export function verifyAndPrice(prepared, data) {
       !(data.model === policy.upstream || data.model.startsWith(`${policy.upstream}-`)) || !usage) throw new Error('Missing provider provenance');
   if (!Number.isSafeInteger(usage.prompt_tokens) || usage.prompt_tokens < userTokens || usage.prompt_tokens > rawMaximum ||
       !Number.isSafeInteger(usage.completion_tokens) || usage.completion_tokens < 0 || usage.completion_tokens > maxOutput) throw new Error('Provider usage outside reservation');
+  // Both OpenAI endpoints include reasoning in the output total. Never add it again.
+  if (policy.model === 'LingoFusion Pro' || policy.model === 'LingoFusion Ultra') {
+    const reasoning = usage.completion_tokens_details?.reasoning_tokens;
+    if (reasoning != null && (!Number.isSafeInteger(reasoning) || reasoning < 0 || reasoning > usage.completion_tokens)) {
+      throw new Error('Inconsistent provider reasoning usage');
+    }
+    if (usage.total_tokens != null && usage.total_tokens !== usage.prompt_tokens + usage.completion_tokens) {
+      throw new Error('Inconsistent provider token total');
+    }
+  }
   const actualTier = data.service_tier;
   const actualMode = actualTier === 'default' || actualTier === 'flex' ? 'default' : actualTier === 'priority' || actualTier === 'fast' ? 'fast' : actualTier === 'ultrafast' ? 'ultrafast' : actualTier == null && !['fast', 'ultrafast'].includes(mode) ? mode : null;
   if (!actualMode || ({ default: 1, instant: 1, batch: 1, fast: 2, ultrafast: 6 }[actualMode] > { default: 1, instant: 1, batch: 1, fast: 2, ultrafast: 6 }[mode])) throw new Error('Unverified provider service tier');

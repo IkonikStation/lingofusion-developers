@@ -226,6 +226,7 @@ export function settleNodeTextUsage(sqlDb, { userId, apiKeyId, operationId, fing
       customer_input_tokens: userTokens,
       instruction_and_overhead_tokens: price.instruction_and_overhead_tokens,
       completion_tokens: completionTokens,
+      ...(usage.completion_tokens_details?.reasoning_tokens != null ? { completion_tokens_details: { reasoning_tokens: reasoningTokens } } : {}),
       total_tokens: price.billed_input_tokens + completionTokens,
       cost_usd: actualCostUsd,
       service_fee_usd: price.service_fee_usd,

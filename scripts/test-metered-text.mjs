@@ -354,3 +354,68 @@ test('complimentary Ask responses and replays retain nonzero token cost with zer
     assert.equal(calls, 1);
   } finally { globalThis.fetch = original; }
 });
+
+for (const [model, upstream, expectedMicros] of [
+  ['LingoFusion Pro', 'gpt-6.1-sol', 34000],
+  ['LingoFusion Ultra', 'gpt-6.3-astra', 200000],
+]) for (const stream of [false, true]) {
+  test(`${model} ${stream ? 'stream' : 'JSON'} charges all 1,000 output tokens including 999 reasoning tokens exactly once`, async t => {
+    const h = harness(), email = 'reasoning@example.invalid';
+    h.records.set('user_balance:' + email, '5');
+    h.env.OPENAI_API_KEY = 'fixture';
+    const body = { model, stream, reasoning_enabled: true, max_completion_tokens: 2048,
+      messages: [{ role: 'user', content: 'Hello' }] };
+    const headers = { 'Idempotency-Key': 'reasoning-one', 'X-LingoFusion-Client-Token': 'lf_play_secure_649f7' };
+    let calls = 0;
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+      calls++;
+      const request = JSON.parse(options.body);
+      assert.equal(request.model, upstream);
+      const base = { id: 'reasoning-fixture', model: upstream, service_tier: 'default' };
+      const details = { reasoning_tokens: 999 };
+      let events;
+      if (model === 'LingoFusion Ultra') {
+        assert.equal(url, 'https://api.openai.com/v1/responses');
+        const response = { ...base, status: 'completed', usage: { input_tokens: 4000, output_tokens: 1000,
+          total_tokens: 5000, output_tokens_details: details },
+          output: [{ type: 'message', content: [{ type: 'output_text', text: 'Hola' }] }] };
+        if (!stream) return Response.json(response);
+        events = [{ type: 'response.created', response: base }, { type: 'response.output_text.delta', delta: 'Hola' },
+          { type: 'response.completed', response }];
+      } else {
+        assert.equal(url, 'https://api.openai.com/v1/chat/completions');
+        const usage = { prompt_tokens: 4000, completion_tokens: 1000, total_tokens: 5000, completion_tokens_details: details };
+        if (!stream) return Response.json({ ...base, usage, choices: [{ message: { content: 'Hola' } }] });
+        events = [{ ...base, choices: [{ delta: { content: 'Hola' } }] }, { ...base, choices: [], usage }];
+      }
+      return new Response(events.map(e => 'data: ' + JSON.stringify(e) + '\n\n').join(''));
+    });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await h.api('/api/playground/chat', body, email, headers);
+      const text = await response.text();
+      assert.equal(response.status, 200, text);
+      assert.match(text, /Hola/);
+      const receipt = await billing(h.env, { action: 'usageStatus', email, operationId: 'reasoning-one' });
+      assert.equal(receipt.status, 'settled');
+      assert.equal(receipt.result.usage.prompt_tokens, 4000);
+      assert.equal(receipt.result.usage.completion_tokens, 1000);
+      assert.equal(receipt.result.usage.completion_tokens_details.reasoning_tokens, 999);
+      assert.equal(receipt.result.usage.total_tokens, 5000);
+      assert.equal(receipt.billed_usd, expectedMicros / 1e6);
+      assert.equal(receipt.balance_usd, (5000000 - expectedMicros) / 1e6);
+      assert.equal(calls, 1);
+    }
+  });
+}
+
+test('Pro and Ultra reject conflicting usage and accept reasoning-only output', () => {
+  for (const model of ['LingoFusion Pro', 'LingoFusion Ultra']) {
+    const prepared = prepareTextRequest({ model, reasoning_enabled: true, messages: [{ role: 'user', content: 'Hello' }] });
+    const usage = { prompt_tokens: 4000, completion_tokens: 100, completion_tokens_details: { reasoning_tokens: 100 } };
+    const price = overrides => verifyAndPrice(prepared, { id: 'fixture', model: prepared.policy.upstream, usage: { ...usage, ...overrides } });
+    assert.equal(price({}).completion_tokens, 100);
+    assert.equal(price({ completion_tokens_details: undefined }).cost_usd, price({}).cost_usd);
+    assert.throws(() => price({ total_tokens: 4200 }), /token total/);
+    assert.throws(() => price({ completion_tokens: 99 }), /reasoning usage/);
+  }
+});

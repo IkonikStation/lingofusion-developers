@@ -766,6 +766,7 @@ async function runChatCompletionBrowser(state: BrowserState, options?: RequestIn
   let promptTokens = tokenEstimate(lastUser);
   let replyText = "";
   let completionTokens = 0;
+  let reasoningTokens = 0;
   let webSearchSources: Array<{url:string;title:string}> = [];
   let serverSettlement: { cost_usd: number; balance_usd: number; service_fee_usd: number } | null = null;
 
@@ -826,14 +827,16 @@ async function runChatCompletionBrowser(state: BrowserState, options?: RequestIn
     if (upstreamRes.ok) {
       const upstreamData = await upstreamRes.json();
       const content = String(upstreamData.choices?.[0]?.message?.content || "").trim();
-      if (content) {
+      if (content || upstreamData.usage) {
         replyText = content;
         const reportedPromptTokens = Number(upstreamData.usage?.prompt_tokens);
         // Full server input is billable, including built-in instructions.
         // Never replace the authoritative receipt with a customer-text estimate.
         if (!Number.isSafeInteger(reportedPromptTokens) || reportedPromptTokens < 0) fail("Server input usage missing");
         promptTokens = reportedPromptTokens;
-        completionTokens = Number(upstreamData.usage?.completion_tokens) || Math.max(1, tokenEstimate(replyText));
+        completionTokens = upstreamData.usage.completion_tokens;
+        if (!Number.isSafeInteger(completionTokens) || completionTokens < 0) fail("Server output usage missing");
+        reasoningTokens = upstreamData.usage.completion_tokens_details?.reasoning_tokens ?? 0;
         if (!Number.isFinite(upstreamData.cost_usd) || !Number.isFinite(upstreamData.balance_usd)) fail("Server billing receipt missing");
         webSearchSources = upstreamData.web_search_sources || [];
         serverSettlement = { cost_usd: upstreamData.cost_usd, balance_usd: upstreamData.balance_usd, service_fee_usd: upstreamData.service_fee_usd || 0 };
@@ -853,23 +856,9 @@ async function runChatCompletionBrowser(state: BrowserState, options?: RequestIn
     if (err instanceof Error && err.message && !err.message.includes("Failed to fetch")) {
       throw err;
     }
-    // Fallback to deterministic local translation if completely offline
+    // A network interruption requires recovery of the original server receipt.
   }
 
-  if (!replyText) {
-    replyText = translatePhrase(lastUser, fromLanguage, toLanguage, modelPricing.model_id);
-    completionTokens = Math.max(1, tokenEstimate(replyText));
-  }
-
-  const pricingMode = String(body.pricing_mode || "default").toLowerCase();
-  const priceMultiplier = pricingMode === "ultrafast" ? 6 : pricingMode === "fast" ? 1.5 : 1;
-  const tokenCostUsd = calculateTokenCost(
-    promptTokens,
-    completionTokens,
-    modelPricing.input_per_million * priceMultiplier,
-    modelPricing.output_per_million * priceMultiplier,
-    modelPricing.model_id,
-  );
   if (!serverSettlement) fail("Translation was not settled by the server. Please retry with the same request ID.");
   const costUsd = serverSettlement.cost_usd;
   state.dashboard.account.paidBalance = serverSettlement.balance_usd;
@@ -902,9 +891,9 @@ async function runChatCompletionBrowser(state: BrowserState, options?: RequestIn
     status: 200,
     inputTokens: promptTokens,
     outputTokens: completionTokens,
-    reasoningTokens: 0,
+    reasoningTokens,
     totalTokens: promptTokens + completionTokens,
-    words: replyText.split(/\s+/).length,
+    words: replyText ? replyText.split(/\s+/).length : 0,
     cost: costUsd,
     latencyMs: Math.max(20, Date.now() - started),
     errorCode: "",
@@ -936,6 +925,7 @@ async function runChatCompletionBrowser(state: BrowserState, options?: RequestIn
     usage: {
       prompt_tokens: promptTokens,
       completion_tokens: completionTokens,
+      completion_tokens_details: { reasoning_tokens: reasoningTokens },
       total_tokens: promptTokens + completionTokens,
       cost_usd: costUsd,
       service_fee_usd: serverSettlement.service_fee_usd,
@@ -948,6 +938,7 @@ export function recordBrowserStreamUsage({
   modelId,
   promptTokens,
   completionTokens,
+  reasoningTokens = 0,
   costUsd,
   source = "playground",
   balanceUsd,
@@ -956,6 +947,7 @@ export function recordBrowserStreamUsage({
   modelId: string;
   promptTokens: number;
   completionTokens: number;
+  reasoningTokens?: number;
   costUsd: number;
   source?: "api" | "playground";
   balanceUsd?: number;
@@ -995,7 +987,7 @@ export function recordBrowserStreamUsage({
     status: 200,
     inputTokens: promptTokens,
     outputTokens: completionTokens,
-    reasoningTokens: 0,
+    reasoningTokens,
     totalTokens: promptTokens + completionTokens,
     words: 0,
     cost: costUsd,

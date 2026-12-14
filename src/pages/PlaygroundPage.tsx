@@ -973,7 +973,7 @@ export function PlaygroundPage({
         const cTokens = usage.output_tokens ?? usage.completion_tokens;
         if (typeof usage.balance_usd === "number") {
           if (shouldUseBrowserApi()) recordBrowserStreamUsage({ modelId: selectedModel, promptTokens: pTokens,
-            completionTokens: cTokens, costUsd: usage.cost_usd, source: "playground", balanceUsd: usage.balance_usd, operationId });
+            completionTokens: cTokens, reasoningTokens: usage.completion_tokens_details?.reasoning_tokens, costUsd: usage.cost_usd, source: "playground", balanceUsd: usage.balance_usd, operationId });
           updateBalance(usage.balance_usd);
         }
         clearTextOperation(operationId);
@@ -1095,6 +1095,7 @@ export function PlaygroundPage({
       let promptTokens = countTokens(prompt.text + (allowWebSearch ? "\n\n" + LOOKUP_POLICY : "")) + countTokens(currentInput) + (prompt.messages.length + 1) * 3 + 3;
       let receivedInputUsage = false;
       let completionTokens = 0;
+      let reasoningTokens = 0;
       let liveSearchCalls = 0;
       let finalWebSearchSources: Array<{url:string;title:string}> = [];
       let finalCostUsd: number | undefined;
@@ -1149,6 +1150,7 @@ export function PlaygroundPage({
                 }
                 if (typeof parsed.usage.completion_tokens === "number") {
                   completionTokens = parsed.usage.completion_tokens;
+                  reasoningTokens = parsed.usage.completion_tokens_details?.reasoning_tokens ?? 0;
                 }
                 if (typeof parsed.usage.cost_usd === "number") {
                   finalCostUsd = parsed.usage.cost_usd;
@@ -1175,6 +1177,7 @@ export function PlaygroundPage({
           modelId: activeModel.model_id,
           promptTokens,
           completionTokens,
+          reasoningTokens,
           costUsd: computedCost,
           source: "playground",
           balanceUsd: finalBalanceUsd,
@@ -1251,7 +1254,7 @@ export function PlaygroundPage({
       const pTokens = usage.input_tokens ?? usage.prompt_tokens;
       const cTokens = usage.output_tokens ?? usage.completion_tokens;
       recordBrowserStreamUsage({ modelId: selectedModel || result.model, promptTokens: pTokens,
-        completionTokens: cTokens, costUsd: data.cost_usd,
+        completionTokens: cTokens, reasoningTokens: usage.completion_tokens_details?.reasoning_tokens, costUsd: data.cost_usd,
         balanceUsd: data.balance_usd, operationId: pendingTextOperation });
       setTranslatedOutput(output);
       if (result.from_language) setFromLanguage(result.from_language);
