@@ -2938,16 +2938,13 @@ export function PlaygroundPage({
                         testId="playground-stream-toggle"
                       />}
                       {["LingoFusion", "LingoFusion Pro", "LingoFusion Ultra"].includes(activeModel.model_id) && (
-                        <>
-                      <SwitchRow
-                        icon={Globe}
-                        label="LingoFusion Web Search"
-                        checked={allowWebSearch}
-                        onChange={(enabled) => { setAllowWebSearch(enabled); if (enabled) setSpeedMode("default"); }}
-                        testId="playground-web-search-toggle"
-                      />
-                          <p className="px-2.5 text-[11px] leading-5 text-neutral-500">The model can send multiple queries to DeepSeek to verify translations. Each successful search costs ${getWebSearchCallRateUsd().toFixed(2)} plus token usage. Empty or failed searches have no search fee.</p>
-                        </>
+                        <SwitchRow
+                          icon={Globe}
+                          label="LingoFusion Web Search"
+                          checked={allowWebSearch}
+                          onChange={(enabled) => { setAllowWebSearch(enabled); if (enabled) setSpeedMode("default"); }}
+                          testId="playground-web-search-toggle"
+                        />
                       )}
                       {activeModel.model_id === "LingoFusion Pro" && (
                         <SwitchRow
