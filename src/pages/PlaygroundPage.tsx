@@ -82,7 +82,6 @@ type TranslationRun = {
   webSearchCalls?: number;
   webSearchStatus?: string;
   webSearchCostUsd?: number;
-  billedUsd?: number;
   webSearchSources?: Array<{url:string; title:string}>;
   serviceFeeUsd?: number;
   id: string;
@@ -176,26 +175,17 @@ async function callApi<T>(path: string, options?: RequestInit): Promise<T> {
   return data as T;
 }
 
-function SearchCharge({ run }: { run: TranslationRun }) {
+function TranslationCost({ run }: { run: TranslationRun }) {
   const calls = run.webSearchCalls ?? 0;
-  if (!calls && !run.webSearchStatus) return null;
-  const rate = getWebSearchCallRateUsd();
-  const subtotal = run.webSearchCostUsd ?? calls * rate;
-  const searching = run.streaming && run.webSearchStatus === "searching";
+  const searchCost = run.webSearchCostUsd ?? calls * getWebSearchCallRateUsd();
+  const showSearch = calls > 0 || Boolean(run.webSearchStatus && run.webSearchStatus !== "searching");
+  // The retail total already includes the search fee.
+  const tokenCost = Math.max(0, run.costUsd - searchCost);
   return (
-    <div className="mb-1 flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1" data-testid="search-charge">
-      <Globe aria-hidden="true" className={searching ? "h-3 w-3 animate-pulse" : "h-3 w-3"} />
-      <span>LingoFusion Web Search</span>
-      {searching && <span>Searching…</span>}
-      {run.billedUsd === 0 && calls > 0 && <span>Complimentary</span>}
-      {run.aborted ? <span>Final fee pending</span> : calls > 0 ? (
-        <span>{calls} {calls === 1 ? "call" : "calls"} × ${rate.toFixed(2)} = ${subtotal.toFixed(2)} included</span>
-      ) : searching ? (
-        <span>${rate.toFixed(2)} per successful call</span>
-      ) : (
-        <span>No search fee · $0.00</span>
-      )}
-    </div>
+    <>
+      {run.streaming || run.aborted ? "Estimated Token Cost" : "Token Cost"}: ${formatCostBadge(tokenCost)}
+      {showSearch && <span data-testid="search-charge"> · Web Search Cost: ${searchCost.toFixed(2)}</span>}
+    </>
   );
 }
 
@@ -1026,7 +1016,6 @@ export function PlaygroundPage({
           provider?: string;
           web_search_calls?: number;
           web_search_status?: string;
-          billed_usd?: number;
           web_search_sources?: Array<{url:string;title:string}>;
           choices: Array<{ message: { content: string } }>;
           usage: {
@@ -1054,7 +1043,6 @@ export function PlaygroundPage({
           webSearchCalls: response.web_search_calls,
           webSearchStatus: response.web_search_status,
           webSearchCostUsd: response.usage.web_search_cost_usd,
-          billedUsd: response.billed_usd,
           webSearchSources: response.web_search_sources,
           promptTokens: pTokens,
           completionTokens: cTokens,
@@ -1134,7 +1122,6 @@ export function PlaygroundPage({
       let liveSearchCalls = 0;
       let searchStatus: string | undefined;
       let searchCostUsd: number | undefined;
-      let billedUsd: number | undefined;
       let finalWebSearchSources: Array<{url:string;title:string}> = [];
       let finalCostUsd: number | undefined;
       let finalBalanceUsd: number | undefined;
@@ -1185,7 +1172,6 @@ export function PlaygroundPage({
               if (Array.isArray(parsed.web_search_sources)) finalWebSearchSources = parsed.web_search_sources;
               if (parsed.usage) {
                 searchCostUsd = parsed.usage.web_search_cost_usd;
-                billedUsd = parsed.billed_usd;
                 if (typeof parsed.usage.service_fee_usd === "number") finalServiceFeeUsd = parsed.usage.service_fee_usd;
                 if (typeof parsed.operation_id === "string") finalOperationId = parsed.operation_id;
                 // Full provider input, including built-in instructions, is billed.
@@ -1237,7 +1223,6 @@ export function PlaygroundPage({
         webSearchCalls: liveSearchCalls,
         webSearchStatus: searchStatus,
         webSearchCostUsd: searchCostUsd,
-        billedUsd,
         webSearchSources: finalWebSearchSources,
         promptTokens,
         completionTokens,
@@ -1312,7 +1297,6 @@ export function PlaygroundPage({
         webSearchCalls: result.web_search_calls,
         webSearchStatus: result.web_search_status,
         webSearchCostUsd: usage.web_search_cost_usd,
-        billedUsd: data.billed_usd,
         webSearchSources: result.web_search_sources, inputText: userInput, outputText: output, promptTokens: pTokens,
         completionTokens: cTokens, costUsd: data.cost_usd,
         serviceFeeUsd: result.service_fee_usd, createdAt: new Date().toISOString(), streaming: false });
@@ -3127,12 +3111,10 @@ export function PlaygroundPage({
               )}
             </div>
           </div>
-              {mode === "text" && latestRun && (latestRun.outputText || latestRun.webSearchStatus || Boolean(latestRun.webSearchCalls)) && latestRun.inputText === userInput.trim() && (
+              {mode === "text" && latestRun && (latestRun.outputText || (latestRun.webSearchStatus && latestRun.webSearchStatus !== "searching") || Boolean(latestRun.webSearchCalls)) && latestRun.inputText === userInput.trim() && (
                 <div className="mt-2 text-right text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400" role="status" aria-label="Translation price" title={latestRun.streaming || latestRun.aborted ? "Live total estimates input and visible output. Provider-only usage, including reasoning, is confirmed at completion." : "Verified final cost from provider usage."}>
                   {latestRun.selectedModel && <span className="mr-2">Selected model: {latestRun.selectedModel}</span>}
-                  <SearchCharge run={latestRun} />
-                  {latestRun.streaming || latestRun.aborted ? "Estimated cost" : "Total cost"} ${formatCostBadge(latestRun.costUsd)}
-                  {latestRun.billedUsd === 0 && latestRun.costUsd > 0 && <span> · Billed $0.00</span>}
+                  <TranslationCost run={latestRun} />
                   {Boolean(latestRun.webSearchSources?.length) && <div className="mt-1 flex flex-wrap justify-end gap-2"><span>Lookup sources:</span>{latestRun.webSearchSources?.map((source,index) => <a key={source.url+index} href={source.url} target="_blank" rel="noopener noreferrer" className="underline">{source.title}</a>)}</div>}
                 </div>
               )}
@@ -3140,11 +3122,6 @@ export function PlaygroundPage({
 
         {mode === "text" && isAuto && autoAvailable === false && (
           <p role="status" className="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-400 sm:px-5">LingoFusion Auto isn’t available on this API server yet. Select another model to translate now.</p>
-        )}
-        {mode === "text" && !isAuto && allowWebSearch && (
-          <p className="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-400 sm:px-5">
-            Web search can run multiple times at ${getWebSearchCallRateUsd().toFixed(2)} per successful search plus tokens.{!unlimitedBalance && " Charges can use your available balance."}
-          </p>
         )}
         {mode === "text" && isAuto && textPriceQuote?.key === textQuoteBody && (
           <p className="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-400 sm:px-5">
