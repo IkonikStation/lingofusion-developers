@@ -511,7 +511,7 @@ const realModelRouting = {
   "ExplainFusion": { provider: "lingofusion", model: "gpt-6-luna", displayModel: "GPT-6 Luna" },
   "LingoFusion Explain": { provider: "lingofusion", model: "gpt-6-luna", displayModel: "GPT-6 Luna" },
   "LingoFusion Pro": { provider: "lingofusion", model: "gpt-6-sol", displayModel: "GPT-6 Sol", reasoningModel: "gpt-6.1-sol", reasoningDisplayModel: "GPT-6.1 Sol", reasoningEffort: "medium" },
-  "LingoFusion Ultra": { provider: "lingofusion", model: "gpt-6.3-astra", displayModel: "GPT-6.3 Astra", reasoning: "pro", reasoningEffort: "high", maxReasoningEffort: "max" },
+  "LingoFusion Ultra": { provider: "lingofusion", model: "gpt-6.3-astra", displayModel: "GPT-6.3 Astra", reasoning: "persistent" },
 };
 
 export function resolveBackendModelRouting(modelName, options = {}) {
@@ -523,13 +523,7 @@ export function resolveBackendModelRouting(modelName, options = {}) {
     options.reasoning_effort === "medium" ||
     options.reasoning === "medium"
   );
-  const maxEnabled = Boolean(
-    options.max ||
-    options.max_reasoning ||
-    String(options.reasoning_effort || "").toLowerCase() === "max"
-  );
-
-  if (webSearchEnabled) {
+  if (webSearchEnabled && name !== "LingoFusion Ultra") {
     return {
       upstreamModel: "gpt-5-search-api",
       displayModel: "GPT-5 Search API",
@@ -604,10 +598,9 @@ export function resolveBackendModelRouting(modelName, options = {}) {
     return {
       upstreamModel: "gpt-6.3-astra",
       displayModel: "GPT-6.3 Astra",
-      reasoning: "pro",
-      reasoningEffort: maxEnabled ? "max" : "high",
-      webSearch: false,
-      webSearchCallFeeUsd: 0,
+      reasoning: "persistent",
+      webSearch: webSearchEnabled,
+      webSearchCallFeeUsd: webSearchEnabled ? getWebSearchCallRateUsd() : 0,
     };
   }
   return {
@@ -1654,9 +1647,11 @@ async function runRealTranslation({ modelName, input, fromLanguage, toLanguage, 
     if (!upstreamKey) throw providerError("provider_not_configured", 503, "LINGOFUSION_UPSTREAM_API_KEY is required for this model.");
     const routing = resolveBackendModelRouting(modelName, {});
     const effort = routing.reasoningEffort === "max" ? "xhigh" : routing.reasoningEffort;
-    const response = await requestJson(upstreamUrl, upstreamKey, {
+    const persistent = routing.reasoning === "persistent";
+    const response = await requestJson(persistent ? upstreamUrl.replace(/chat\/completions$/, "responses") : upstreamUrl, upstreamKey, {
       model: routing.upstreamModel,
-      messages: [
+      ...(persistent ? { tools: [{ type: "clock" }], reasoning: { experimental: { persistent: { deadline: "24h" } } } } : {}),
+      [persistent ? "input" : "messages"]: [
         { role: "system", content: systemPrompt },
         { role: "user", content: input },
       ],
@@ -2653,7 +2648,7 @@ async function handleAutoTranslation({ req, res, body, auth, db }) {
     const upstream = await fetchTextProvider(prepared, {
       method: "POST",
       headers: { authorization: `Bearer ${providerKey(prepared)}`, "content-type": "application/json" },
-      signal: AbortSignal.timeout(90_000),
+      signal: AbortSignal.timeout(prepared.persistent ? 25 * 60 * 60 * 1000 : 90_000),
     });
     if (!upstream.ok) throw new Error("Translation provider returned an error");
     const providerData = await upstream.json();
@@ -2804,7 +2799,7 @@ async function handleChatCompletions({ req, res, body, user, apiKeyId, source, d
             authorization: `Bearer ${upstreamConfig.apiKey}`,
             "content-type": "application/json",
           },
-          signal: AbortSignal.timeout(120_000),
+          signal: AbortSignal.timeout(prepared.persistent ? 25 * 60 * 60 * 1000 : 120_000),
         }, fetch, upstreamConfig.url);
       } catch {
         markNodeTextUncertain(sqlDb, operationId, user.id);
@@ -2930,7 +2925,7 @@ async function handleChatCompletions({ req, res, body, user, apiKeyId, source, d
           authorization: `Bearer ${upstreamConfig.apiKey}`,
           "content-type": "application/json",
         },
-        signal: AbortSignal.timeout(60_000),
+        signal: AbortSignal.timeout(prepared.persistent ? 25 * 60 * 60 * 1000 : 60_000),
       }, fetch, upstreamConfig.url);
     } catch {
       markNodeTextUncertain(sqlDb, operationId, user.id);
@@ -4404,7 +4399,7 @@ async function route(req, res) {
               authorization: `Bearer ${upstreamConfig.apiKey}`,
               "content-type": "application/json",
             },
-            signal: AbortSignal.timeout(90_000),
+            signal: AbortSignal.timeout(prepared.persistent ? 25 * 60 * 60 * 1000 : 90_000),
           }, fetch, upstreamConfig.url);
         } catch (err) {
           markNodeTextUncertain(sqlDb, operationId, auth.user.id);

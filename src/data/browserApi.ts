@@ -183,12 +183,6 @@ export function resolveBackendModelRouting(
       options?.reasoning_effort === "medium" ||
       options?.reasoning === "medium",
   );
-  const maxEnabled = Boolean(
-    options?.max ||
-      options?.max_reasoning ||
-      String(options?.reasoning_effort || "").toLowerCase() === "max",
-  );
-
   if (webSearchEnabled) {
     if (!["LingoFusion", "LingoFusion Pro", "LingoFusion Ultra"].includes(name)) throw new Error("Terminology lookup is available on LingoFusion, Pro and Ultra.");
     const selected = resolveBackendModelRouting(name, { ...options, allow_web_search: false, web_search: false });
@@ -259,8 +253,7 @@ export function resolveBackendModelRouting(
     return {
       upstreamModel: "gpt-6.3-astra",
       displayModel: "GPT-6.3 Astra",
-      reasoning: "pro" as const,
-      reasoningEffort: (maxEnabled ? "max" : "high") as "high" | "max",
+      reasoning: "persistent",
       webSearch: false,
       webSearchCallFeeUsd: 0,
     };
@@ -705,7 +698,7 @@ export async function textOperationId(body: Record<string, any>): Promise<string
   if (body.idempotency_key) return String(body.idempotency_key);
   const signature = JSON.stringify({ model: body.model, messages: body.messages,
     from: body.from_language, to: body.to_language, tone: body.tone,
-    mode: body.pricing_mode, persistent: body.persistent, reasoning: body.reasoning, reasoning_effort: body.reasoning_effort,
+    mode: body.pricing_mode, reasoning: body.reasoning, reasoning_effort: body.reasoning_effort,
     reasoning_enabled: body.reasoning_enabled, max: body.max, max_reasoning: body.max_reasoning,
     temperature: body.temperature, allow_web_search: body.allow_web_search, web_search: body.web_search, stream: body.stream,
     max_completion_tokens: body.max_completion_tokens ?? 512,
@@ -821,7 +814,7 @@ async function runChatCompletionBrowser(state: BrowserState, options?: RequestIn
             content: lastUser,
           },
         ],
-        ...(body.persistent === true ? { persistent: true } : effort ? { reasoning_effort: effort } : {}),
+        ...(effort ? { reasoning_effort: effort } : {}),
         ...(["LingoFusion", "LingoFusion Lite"].includes(modelPricing.model_id) && !routing.webSearch && Number.isFinite(Number(body.temperature))
           ? { temperature: Math.min(2, Math.max(0, Number(body.temperature))) }
           : {}),
@@ -1173,7 +1166,7 @@ export async function streamChatCompletionBrowser(
       ],
       stream: true,
       stream_options: { include_usage: true },
-      ...(body.persistent === true ? { persistent: true } : effort ? { reasoning_effort: effort } : {}),
+      ...(effort ? { reasoning_effort: effort } : {}),
       ...(["LingoFusion", "LingoFusion Lite"].includes(modelPricing.model_id) && !routing.webSearch && Number.isFinite(Number(body.temperature))
         ? { temperature: Math.min(2, Math.max(0, Number(body.temperature))) }
         : {}),

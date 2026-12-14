@@ -46,18 +46,24 @@ globalThis.fetch = async (url, options) => {
       usage: { input_tokens: 200, output_tokens: 0 },
     });
   }
-  if (endpoint.pathname === '/api/v1/chat/completions' || endpoint.pathname === '/v1/chat/completions') {
+  if (endpoint.pathname === '/api/v1/chat/completions' || endpoint.pathname === '/v1/responses') {
     const spark = endpoint.hostname === 'openrouter.ai';
     const payload = JSON.parse(options.body);
     const model = spark ? 'qwen/qwen3.7-flash' : 'gpt-6.3-astra';
     assert.equal(payload.model, model);
     assert.equal(options.headers.authorization, `Bearer ${spark ? 'mock-spark-translation' : 'mock-decisions-and-translation'}`);
     assert.equal(payload.stream, false);
-    const source = JSON.parse(payload.messages.at(-1).content);
+    const source = JSON.parse((spark ? payload.messages : payload.input).at(-1).content);
     assert.equal(source.source_text, observedInput.source_text);
     if (!spark) assert.match(source.reference_context, /exact dosage/i);
     callsBeforeTranslation = routerCalls;
     translationCalls++;
+    if (!spark) {
+      assert.equal(payload.reasoning.experimental.persistent.deadline, '24h');
+      return Response.json({ id: `mock-translation-${translationCalls}`, model, service_tier: 'default', status: 'completed',
+        output: [{ type: 'message', content: [{ type: 'output_text', text: 'Traduction de test' }] }],
+        usage: { input_tokens: 300, output_tokens: 4 } });
+    }
     return Response.json({ id: `mock-translation-${translationCalls}`, model, service_tier: 'default',
       choices: [{ message: { content: spark ? 'Bonjour' : 'Traduction de test' } }],
       usage: { prompt_tokens: 300, completion_tokens: 4 } });

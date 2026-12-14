@@ -121,14 +121,14 @@ async function runTests() {
   const ultraDefaultRoute = resolveBackendModelRouting("LingoFusion Ultra", { max: false });
   assert.equal(ultraDefaultRoute.displayModel, "GPT-6.3 Astra");
   assert.equal(ultraDefaultRoute.upstreamModel, "gpt-6.3-astra");
-  assert.equal(ultraDefaultRoute.reasoning, "pro");
-  assert.equal(ultraDefaultRoute.reasoningEffort, "high");
+  assert.equal(ultraDefaultRoute.reasoning, "persistent");
+  assert.equal(ultraDefaultRoute.reasoningEffort, undefined);
 
   const ultraMaxRoute = resolveBackendModelRouting("LingoFusion Ultra", { max: true });
   assert.equal(ultraMaxRoute.displayModel, "GPT-6.3 Astra");
   assert.equal(ultraMaxRoute.upstreamModel, "gpt-6.3-astra");
-  assert.equal(ultraMaxRoute.reasoning, "pro");
-  assert.equal(ultraMaxRoute.reasoningEffort, "max");
+  assert.equal(ultraMaxRoute.reasoning, "persistent");
+  assert.equal(ultraMaxRoute.reasoningEffort, undefined);
 
   const explainRoute = resolveBackendModelRouting("ExplainFusion");
   assert.equal(explainRoute.displayModel, "GPT-6 Luna");
@@ -139,7 +139,7 @@ async function runTests() {
   const webSearchRoute = resolveBackendModelRouting("LingoFusion Pro", { allow_web_search: true });
   assert.equal(webSearchRoute.upstreamModel, "gpt-5-search-api");
   assert.equal(webSearchRoute.webSearch, true);
-  assert.equal(webSearchRoute.webSearchCallFeeUsd, 0.04);
+  assert.equal(webSearchRoute.webSearchCallFeeUsd, 0.01);
   console.log("✓ Behind-the-scenes model routing verified (GPT-5 nano, GPT-5.6 Luna, GPT-6 Luna, GPT-6 Sol / GPT-6.1 Sol, GPT-6.3 Astra, ExplainFusion, Web Search)");
 
   console.log("\n=== 2. Starting API Server for End-to-End Integration Tests ===");

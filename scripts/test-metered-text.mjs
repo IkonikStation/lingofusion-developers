@@ -28,10 +28,10 @@ test('speed tiers use explicit provider settings, verified actual tier and the R
   assert.equal(ultra.payload.model, 'gpt-6.3-astra');
   const ultraDefault = prepareTextRequest({ ...body, model: 'LingoFusion Ultra' });
   assert.equal(ultraDefault.payload.model, 'gpt-6.3-astra');
-  assert.equal(ultraDefault.payload.reasoning_effort, 'high');
+  assert.equal(ultraDefault.payload.reasoning.experimental.persistent.deadline, '24h');
   const ultraFastMax = prepareTextRequest({ ...body, model: 'gpt-6-astra', pricing_mode: 'fast', max: true });
   assert.equal(ultraFastMax.payload.model, 'gpt-6.3-astra');
-  assert.equal(ultraFastMax.payload.reasoning_effort, 'max');
+  assert.equal(ultraFastMax.payload.reasoning.experimental.persistent.deadline, '24h');
   let calls = 0;
   const response = await fetchTextProvider(ultra, { method: 'POST' }, async (url, options) => {
     calls++; assert.equal(url, 'https://api.openai.com/v1/responses');

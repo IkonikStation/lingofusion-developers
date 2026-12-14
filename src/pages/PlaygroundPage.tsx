@@ -19,8 +19,6 @@ import {
   Copy,
   Download,
   FileText,
-  Gauge,
-  Infinity as InfinityIcon,
   Gift,
   Globe,
   HelpCircle,
@@ -264,10 +262,8 @@ export function PlaygroundPage({
   const [speedMode, setSpeedMode] = useState<"default" | "fast" | "ultrafast">("default");
   const [temperature, setTemperature] = useState<number>(0.7);
   const [proReasoningEnabled, setProReasoningEnabled] = useState<boolean>(false);
-  const [ultraMaxEnabled, setUltraMaxEnabled] = useState<boolean>(false);
   const [allowWebSearch, setAllowWebSearch] = useState<boolean>(false);
   const [streamToggle, setStreamToggle] = useState<boolean>(true);
-  const [persistent, setPersistent] = useState(false);
 
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -735,12 +731,9 @@ export function PlaygroundPage({
       models[0] ?? defaultBrowserModelPricing[2],
     [isAuto, models, selectedModelId],
   );
-  const ultraPersistent = persistent && activeModel.model_id === "LingoFusion Ultra" && speedMode === "default";
-  const outputTokenLimit = ultraPersistent ? 16384 : 2048;
-  useEffect(() => {
-    if (activeModel.model_id !== "LingoFusion Ultra" || speedMode !== "default") setPersistent(false);
-  }, [activeModel.model_id, speedMode]);
-  const effectiveStream = !isAuto && streamToggle;
+  const isUltra = activeModel.model_id === "LingoFusion Ultra";
+  const outputTokenLimit = isUltra ? 16384 : 2048;
+  const effectiveStream = !isAuto && (isUltra || streamToggle);
   const autoApiBase = DEFAULT_EDGE_GATEWAY_URL;
   useEffect(() => {
     if (!isAuto) return;
@@ -780,7 +773,7 @@ export function PlaygroundPage({
     from_language: fromLanguage, to_language: toLanguage,
     messages: [{ role: "user", content: userInput.trim() }], pricing_mode: speedMode,
     reasoning_enabled: activeModel.model_id === "LingoFusion Pro" && proReasoningEnabled,
-    persistent: ultraPersistent, allow_web_search: allowWebSearch, max_completion_tokens: outputTokenLimit });
+    allow_web_search: allowWebSearch, max_completion_tokens: outputTokenLimit });
   useEffect(() => {
     setTextPriceQuote(null);
     setTextPriceError(null);
@@ -921,7 +914,7 @@ export function PlaygroundPage({
       to_language: toLanguage,
       input: currentInput,
       messages: [{ role: "user", content: currentInput }],
-      stream: streamToggle,
+      stream: effectiveStream,
       pricing_mode: effectiveSpeedMode,
       max_completion_tokens: outputTokenLimit,
       max_cost_usd: textPriceQuote?.maximum_cost_usd,
@@ -929,13 +922,6 @@ export function PlaygroundPage({
       ...(allowWebSearch ? { allow_web_search: true } : {}),
       ...(activeModel.model_id === "LingoFusion Pro" && proReasoningEnabled
         ? { reasoning_enabled: true, reasoning_effort: "medium" }
-        : {}),
-      ...(ultraPersistent ? { persistent: true } : activeModel.model_id === "LingoFusion Ultra"
-        ? {
-            reasoning: "pro",
-            reasoning_effort: ultraMaxEnabled ? "max" : "high",
-            max: ultraMaxEnabled,
-          }
         : {}),
     };
 
@@ -1005,7 +991,7 @@ export function PlaygroundPage({
       return;
     }
 
-    if (!streamToggle) {
+    if (!effectiveStream) {
       try {
         const response = await callApi<{
           id: string;
@@ -1130,7 +1116,7 @@ export function PlaygroundPage({
             if (!rawData || rawData === "[DONE]") continue;
             try {
               const parsed = JSON.parse(rawData);
-              if (ultraPersistent && parsed.incomplete_reason) {
+              if (isUltra && parsed.incomplete_reason) {
                 setErrorBanner(parsed.incomplete_reason === "reasoning_deadline_exceeded"
                   ? "Persistent mode reached its deadline. The translation may be incomplete."
                   : "Persistent mode ended before the translation was complete. Check the output and usage.");
@@ -2898,8 +2884,7 @@ export function PlaygroundPage({
                   }
                   badge={
                     (allowWebSearch ? 1 : 0) +
-                    (proReasoningEnabled ? 1 : 0) +
-                    (ultraMaxEnabled || ultraPersistent ? 1 : 0)
+                    (activeModel.model_id === "LingoFusion Pro" && proReasoningEnabled ? 1 : 0)
                   }
                 >
                   {() => (
@@ -2937,11 +2922,11 @@ export function PlaygroundPage({
                           </div>
                         </div>
                       )}
-                      {!isAuto && <SwitchRow
+                      {!isAuto && !isUltra && <SwitchRow
                         icon={Waves}
                         label="Stream responses"
                         checked={streamToggle}
-                        onChange={(enabled) => { setStreamToggle(enabled); if (!enabled) setPersistent(false); }}
+                        onChange={setStreamToggle}
                         testId="playground-stream-toggle"
                       />}
                       {["LingoFusion", "LingoFusion Pro", "LingoFusion Ultra"].includes(activeModel.model_id) && (
@@ -2950,7 +2935,7 @@ export function PlaygroundPage({
                         icon={Globe}
                         label="LingoFusion Web Search"
                         checked={allowWebSearch}
-                        onChange={(enabled) => { setAllowWebSearch(enabled); if (enabled) { setPersistent(false); setSpeedMode("default"); } }}
+                        onChange={(enabled) => { setAllowWebSearch(enabled); if (enabled) setSpeedMode("default"); }}
                         testId="playground-web-search-toggle"
                       />
                           <p className="px-2.5 text-[11px] leading-5 text-neutral-500">Up to one optional terminology lookup at ${getWebSearchCallRateUsd().toFixed(2)} per call, plus token usage. No search fee if no lookup runs.</p>
@@ -2964,35 +2949,6 @@ export function PlaygroundPage({
                           onChange={setProReasoningEnabled}
                           testId="playground-pro-reasoning-toggle"
                         />
-                      )}
-                      {activeModel.model_id === "LingoFusion Ultra" && (
-                        <>
-                        <SwitchRow
-                          icon={InfinityIcon}
-                          label="Persistent mode"
-                          checked={ultraPersistent}
-                          onChange={(enabled) => {
-                            setPersistent(enabled);
-                            if (enabled) {
-                              setUltraMaxEnabled(false);
-                              setAllowWebSearch(false);
-                              setSpeedMode("default");
-                              setStreamToggle(true);
-                            }
-                          }}
-                          testId="playground-ultra-persistent-toggle"
-                        />
-                        <p className="px-2.5 text-[11px] leading-5 text-neutral-500">
-                          Up to 24 hours or 16,384 output tokens including reasoning. May cost more. Keep this tab open. Uses Standard speed and streaming without web search or Max effort.
-                        </p>
-                        <SwitchRow
-                          icon={Gauge}
-                          label="Max effort"
-                          checked={ultraMaxEnabled}
-                          onChange={(enabled) => { setUltraMaxEnabled(enabled); if (enabled) setPersistent(false); }}
-                          testId="playground-ultra-max-toggle"
-                        />
-                        </>
                       )}
                     </>
                   )}
@@ -3130,9 +3086,11 @@ export function PlaygroundPage({
         {mode === "text" && isAuto && autoAvailable === false && (
           <p role="status" className="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-400 sm:px-5">LingoFusion Auto isn’t available on this API server yet. Select another model to translate now.</p>
         )}
-        {mode === "text" && (isAuto || ultraPersistent) && textPriceQuote?.key === textQuoteBody && (
+        {mode === "text" && (isAuto || isUltra) && textPriceQuote?.key === textQuoteBody && (
           <p className="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-400 sm:px-5">
-            Maximum cost: ${formatCostBadge(textPriceQuote.maximum_cost_usd)}. The actual charge depends on the selected model and token usage.
+            Maximum cost ${formatCostBadge(textPriceQuote.maximum_cost_usd)}. {isUltra
+              ? "Ultra uses persistent reasoning automatically. Keep this tab open. The 16,384-token output limit includes reasoning."
+              : "The actual charge depends on the selected model and token usage."}
           </p>
         )}
         {mode === "text" && textPriceError && userInput.trim() && (

@@ -24,11 +24,9 @@ export function prepareTextRequest(body, count = byteBound, exact = false, nowMs
   if (mode === 'ultrafast' && !['LingoFusion Pro', 'LingoFusion Ultra'].includes(policy.model)) throw new Error('Ultrafast is only available for Pro and Ultra');
   if (body.tools || body.tool_choice) throw new Error('Client-defined tools are unavailable');
   const webSearch = Boolean(body.allow_web_search || body.web_search);
-  const persistent = body.persistent === true;
-  if (persistent && (policy.model !== 'LingoFusion Ultra' || mode !== 'default' || webSearch ||
-      body.reasoning || body.reasoning_enabled || body.reasoning_effort || body.max || body.max_reasoning)) {
-    throw new Error('Persistent mode requires Ultra at Standard speed without web search or fixed reasoning effort');
-  }
+  // Ultra always uses persistent reasoning, even for legacy fixed-effort clients.
+  const persistent = policy.model === 'LingoFusion Ultra';
+  if (body.persistent === true && !persistent) throw new Error('Persistent reasoning requires Ultra');
   if (webSearch && (!SEARCH_MODELS.includes(policy.model) || mode !== 'default')) throw new Error('Optional terminology lookup is available on LingoFusion, Pro and Ultra at Standard speed');
   if (body.n !== undefined && body.n !== 1) throw new Error('One completion per request is supported');
   const messages = (Array.isArray(body.messages) ? body.messages : []).filter(m => !['system', 'developer'].includes(m?.role));
@@ -79,7 +77,6 @@ export function prepareTextRequest(body, count = byteBound, exact = false, nowMs
     ...(body.stream ? { stream_options: { include_usage: true } } : {}),
     service_tier: mode === 'fast' || mode === 'ultrafast' ? mode : 'default',
     ...(persistent ? { reasoning: { experimental: { persistent: { deadline: '24h' } } } } :
-      policy.model === 'LingoFusion Ultra' ? { reasoning_effort: body.max || body.max_reasoning || body.reasoning_effort === 'max' ? 'max' : 'high' } :
       policy.key === 'LingoFusion Pro Reasoning' ? { reasoning_effort: 'medium' } :
       { reasoning_effort: 'none' }) };
   if (body.temperature !== undefined && ['LingoFusion', 'LingoFusion Lite'].includes(policy.model)) {

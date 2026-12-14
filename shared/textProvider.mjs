@@ -48,8 +48,11 @@ export async function fetchTextProvider(prepared, options, providerFetch = fetch
   const response = await providerFetch('https://api.openai.com/v1/responses', { ...options,
     body: JSON.stringify({ model: payload.model, input, stream: payload.stream,
       service_tier: payload.service_tier,
-      ...(prepared.persistent ? { tools: [{ type: 'clock' }] } : {}),
-      ...(prepared.webSearch ? { tools: [{type:'web_search',search_context_size:'low'}], tool_choice:'auto', max_tool_calls:1, parallel_tool_calls:false } : {}),
+      ...(prepared.webSearch || prepared.persistent ? { tools: [
+        ...(prepared.webSearch ? [{ type: 'web_search', search_context_size: 'low' }] : []),
+        ...(prepared.persistent ? [{ type: 'clock' }] : []),
+      ] } : {}),
+      ...(prepared.webSearch ? { tool_choice: 'auto', max_tool_calls: 1, parallel_tool_calls: false } : {}),
       max_output_tokens: payload.max_completion_tokens,
       reasoning: prepared.persistent ? payload.reasoning : { effort: payload.reasoning_effort },
       prompt_cache_options: payload.prompt_cache_options }) });

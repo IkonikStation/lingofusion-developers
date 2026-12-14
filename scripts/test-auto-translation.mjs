@@ -58,6 +58,12 @@ test('Worker API settles all five Auto routes at concrete prices and replays wit
     calls.push({ url, payload, authorization: options.headers.Authorization });
     if (url === DECISIONS_ENDPOINT) return Response.json(decision(next));
     assert.equal(payload.model, providerData.model);
+    if (next === 'lingofusion-ultra') {
+      assert.equal(payload.reasoning.experimental.persistent.deadline, '24h');
+      return Response.json({ id: providerData.id, model: payload.model, service_tier: 'default', status: 'completed',
+        output: [{ type: 'message', content: [{ type: 'output_text', text: 'Bonjour' }] }],
+        usage: { input_tokens: 400, output_tokens: 11 } });
+    }
     return Response.json(providerData);
   });
   const list = await (await h.api('/v1/models')).json();

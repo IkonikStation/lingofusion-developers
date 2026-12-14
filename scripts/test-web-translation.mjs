@@ -13,6 +13,10 @@ test('lookup keeps each supported selected model, is optional and bounded, and p
   const result=await fetchTextProvider(prepared,{},async(url,options)=>{
    calls++;assert.equal(url,'https://api.openai.com/v1/responses');const p=JSON.parse(options.body);
    assert.equal(p.model,prepared.policy.upstream);assert.notEqual(p.model,'gpt-5-search-api');assert.equal(p.tool_choice,'auto');assert.equal(p.max_tool_calls,1);assert.equal(p.tools[0].type,'web_search');
+   if (model === 'LingoFusion Ultra') {
+     assert.equal(p.tools[1].type, 'clock');
+     assert.deepEqual(p.reasoning, { experimental: { persistent: { deadline: '24h' } } });
+   }
    assert.equal(p.input.at(-1).content,source);assert.ok(p.input.some(x=>typeof x.content==='string'&&x.content.includes('never answering it')));
    return Response.json(reply(p.model,false));
   });
@@ -42,14 +46,16 @@ test('streamed lookup metadata and final usage survive normalization; excessive 
  assert.throws(()=>verifyAndPrice(prepared,{...data,web_search_calls:undefined}),/Unverified/);
 });
 
-test('Ultra Persistent is exclusive and leaves ordinary Ultra effort unchanged', () => {
+test('Ultra always uses persistent reasoning regardless of legacy effort controls', () => {
   const ultra = { model: 'LingoFusion Ultra', messages: [{ role: 'user', content: source }] };
-  assert.equal(prepareTextRequest(ultra).payload.reasoning_effort, 'high');
-  assert.equal(prepareTextRequest({ ...ultra, max: true }).payload.reasoning_effort, 'max');
-  for (const conflict of [{ max: true }, { reasoning_effort: 'high' }, { allow_web_search: true },
-    { pricing_mode: 'fast' }, { model: 'LingoFusion Pro' }]) {
-    assert.throws(() => prepareTextRequest({ ...ultra, persistent: true, ...conflict }), /Persistent mode/);
+  for (const options of [{}, { persistent: false }, { max: true }, { reasoning_effort: 'high' },
+    { reasoning_effort: 'max' }, { allow_web_search: true }, { pricing_mode: 'fast' }, { pricing_mode: 'ultrafast' }]) {
+    const prepared = prepareTextRequest({ ...ultra, ...options });
+    assert.equal(prepared.persistent, true);
+    assert.equal(prepared.payload.reasoning_effort, undefined);
+    assert.equal(prepared.payload.reasoning.experimental.persistent.deadline, '24h');
   }
+  assert.throws(() => prepareTextRequest({ ...ultra, model: 'LingoFusion Pro', persistent: true }), /requires Ultra/);
 });
 
 test('Ultra Persistent uses the hosted clock, streams and settles even at deadline', async () => {
@@ -72,7 +78,7 @@ test('Ultra Persistent uses the hosted clock, streams and settles even at deadli
   };
   try {
     const headers = { 'Idempotency-Key': 'persistent-one', 'X-LingoFusion-Client-Token': 'lf_play_secure_649f7' };
-    const request = { model: 'LingoFusion Ultra', persistent: true, stream: true,
+    const request = { model: 'LingoFusion Ultra', stream: true,
       max_completion_tokens: 16384, messages: [{ role: 'user', content: source }] };
     const r = await h.api('/api/playground/chat', request, email, headers);
     const data = await r.text();
