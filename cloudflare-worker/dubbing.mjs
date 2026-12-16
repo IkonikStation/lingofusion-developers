@@ -24,7 +24,7 @@ export async function dubbingRequest(method, body, voiceKey, fetcher = fetch) {
     };
   }
   const mini = body.model === "LingoFusion Dubbing Mini";
-  const upstreamModel = mini ? "dubbing_v1" : "dubbing_v2";
+  const upstreamModel = mini ? "dubbing_v1" : "dubbing_v2.5";
   const strength = body.voice_settings?.cloning_strength ?? 7;
   if (!mini && (typeof strength !== "number" || !Number.isFinite(strength) || strength < 0 || strength > 10)) {
     throw new Error("Speaker similarity must be between 0 and 10.");

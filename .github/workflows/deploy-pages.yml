@@ -37,6 +37,7 @@ jobs:
           node --test scripts/test-billing.mjs
           node --test scripts/test-credit-offer.mjs
           node --test scripts/test-voice-flash-lite.mjs
+          node --test scripts/test-dubbing.mjs
           node scripts/test-gifts.mjs
           node scripts/test-billing-node.mjs
           npm run test:text-billing

@@ -1266,7 +1266,7 @@ export default {
         }, 200, requestOrigin);
       }
 
-      // 4e. Dubbing Proxy (server-side only using env.VOICE_API_KEY / Dubbing v2)
+      // 4e. Dubbing Proxy (server-side only using env.VOICE_API_KEY)
       if (["POST", "GET"].includes(request.method) && ["/api/playground/dubbing", "/v1/dubbing"].includes(path)) {
         const auth = await requireUserBalance();
         if (auth.error) return auth.error;
