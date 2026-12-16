@@ -1,3 +1,4 @@
+import { miniDubbingLanguages } from "./playgroundLanguages";
 import { SEARCH_FEE_MICROS } from "../../shared/webTranslation.mjs";
 import { IMAGE_TRANSLATION_MODEL } from "../../shared/imageTranslation.mjs";
 import { VOICE_FLASH_LITE_NAME, VOICE_FLASH_LITE_PRICE } from "../../shared/voiceFlashLite.mjs";
@@ -208,7 +209,7 @@ export const dubbingModels: SimpleModel[] = [
     model: "LingoFusion Dubbing Mini",
     priceUsd: 1.00,
     pricingUnit: "per_minute",
-    languageCount: 29,
+    languageCount: miniDubbingLanguages.length,
   },
   {
     model: "LingoFusion Dubbing",

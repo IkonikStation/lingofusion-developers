@@ -238,7 +238,7 @@ export const playgroundLanguages = Array.from(new Set(rawLanguageNames))
 export type DubbingLanguage = {
   name: string;
   flag: string;
-  code?: string;
+  code: string;
 };
 
 export const dubbingLanguagesWithFlags: DubbingLanguage[] = [
@@ -351,6 +351,26 @@ export const dubbingLanguagesWithFlags: DubbingLanguage[] = [
 
 export const dubbingLanguages: string[] = dubbingLanguagesWithFlags.map((item) => item.name);
 
-export const dubbingLanguageNameToCode: Record<string, string> = Object.fromEntries(
-  dubbingLanguagesWithFlags.map((item) => [item.name, item.code || item.name.toLowerCase().slice(0, 2)]),
-);
+// Mini offers the 29 Multilingual v2 languages, with base tags for Dubbing v1.
+const miniLocales = new Set([
+  "en-US", "ar", "bg", "zh", "hr", "cs", "da", "nl", "fil", "fi", "fr-FR",
+  "de", "el", "hi", "id", "it", "ja", "ko", "ms", "pl", "pt-BR", "ro",
+  "ru", "sk", "es-ES", "sv", "ta", "tr", "uk",
+]);
+
+export const miniDubbingLanguages = dubbingLanguagesWithFlags
+  .filter(({ code }) => miniLocales.has(code))
+  .map(({ name, flag, code }) => ({
+    name: code.includes("-") ? name.split(" (")[0] : name,
+    flag,
+    code: code.split("-")[0],
+  }));
+
+export function dubbingTargetFor(languages: DubbingLanguage[], preferredCode: string) {
+  const base = preferredCode.split("-")[0];
+  const preferredLocale = preferredCode === "es" ? "es-ES" : preferredCode;
+  return languages.find(({ code }) => code === preferredLocale)
+    ?? languages.find(({ code }) => code === base)
+    ?? languages.find(({ code }) => code.startsWith(base + "-"))
+    ?? languages.find(({ code }) => code === "es" || code === "es-ES")!;
+}

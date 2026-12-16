@@ -34,3 +34,19 @@ for (const [model, modelId, target] of [
     assert.equal(job.language_id, "lang_test");
   });
 }
+
+test("Mini shows 29 distinct base languages and resolves regional and unavailable selections", async () => {
+  const { miniDubbingLanguages: mini, dubbingLanguagesWithFlags: full, dubbingTargetFor: pick } =
+    await import("../src/data/playgroundLanguages.ts");
+  assert.equal(mini.length, 29);
+  assert.equal(new Set(mini.map(({ name }) => name)).size, 29);
+  for (const { code } of mini) {
+    assert.match(code, /^[a-z]{2,3}$/);
+    assert.equal(pick(mini, code).code, code);
+    assert.equal(pick(full, code).code.split("-")[0], code);
+  }
+  assert.equal(pick(mini, "fr-CA").code, "fr");
+  assert.equal(pick(mini, "af").code, "es");
+  assert.equal(pick(full, "fr-CA").code, "fr-CA");
+  assert.equal(pick(full, "af").code, "af");
+});

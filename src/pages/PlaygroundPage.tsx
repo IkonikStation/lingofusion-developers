@@ -69,7 +69,7 @@ import {
   syncCloudBalance,
 } from "../data/browserApi";
 import type { ModelPricingRecord } from "../data/browserApi";
-import { dubbingLanguageNameToCode, dubbingLanguagesWithFlags, playgroundLanguages } from "../data/playgroundLanguages";
+import { dubbingTargetFor, miniDubbingLanguages, dubbingLanguagesWithFlags, playgroundLanguages } from "../data/playgroundLanguages";
 import { AUTO_TRANSLATION_CANDIDATES, AUTO_TRANSLATION_ID, AUTO_TRANSLATION_NAME, dubbingModels, imageModels, musicModels, textModelPresentations, ttsModels } from "../data/pricing";
 import { getCurrentUser, subscribeAuth } from "../data/auth";
 import { formatUsd, modelSlug, pageQuery } from "../lib/utils";
@@ -439,7 +439,9 @@ export function PlaygroundPage({
   const [dubbingDurationSeconds, setDubbingDurationSeconds] = useState<number>(0);
   const [dubbingMediaType, setDubbingMediaType] = useState<"video" | "audio">("video");
   const [dubbingPreviewUrl, setDubbingPreviewUrl] = useState<string | null>(null);
-  const [dubbingTargetLang, setDubbingTargetLang] = useState<string>("Spanish (Spain)");
+  const [preferredDubbingCode, setPreferredDubbingCode] = useState("es-ES");
+  const targetLanguages = selectedDubbingModel === "LingoFusion Dubbing Mini" ? miniDubbingLanguages : dubbingLanguagesWithFlags;
+  const { name: dubbingTargetLang, code: dubbingTargetCode } = dubbingTargetFor(targetLanguages, preferredDubbingCode);
   const [dubbingCloningStrength, setDubbingCloningStrength] = useState(7);
   const [dubbingRunning, setDubbingRunning] = useState<boolean>(false);
   const [dubbingDragActive, setDubbingDragActive] = useState<boolean>(false);
@@ -834,8 +836,8 @@ export function PlaygroundPage({
 
   const dubbingLanguageItems = useMemo(
     () =>
-      dubbingLanguagesWithFlags.map((item) => ({
-        id: item.name,
+      targetLanguages.map((item) => ({
+        id: item.code,
         label: item.name,
         icon: (
           <span className="shrink-0 text-base leading-none select-none" role="img" aria-label={item.name}>
@@ -843,7 +845,7 @@ export function PlaygroundPage({
           </span>
         ),
       })),
-    [],
+    [targetLanguages],
   );
 
   const modelItems = useMemo(
@@ -1735,7 +1737,7 @@ export function PlaygroundPage({
 
       const payload = {
         model: selectedDubbingModel,
-        target_lang: dubbingLanguageNameToCode[dubbingTargetLang] || dubbingTargetLang,
+        target_lang: dubbingTargetCode,
         target_language: dubbingTargetLang,
         source_lang: "auto",
         duration_seconds: durationToUse,
@@ -2765,8 +2767,8 @@ export function PlaygroundPage({
                         testId="playground-dubbing-target-select"
                         searchPlaceholder="Search languages..."
                         items={dubbingLanguageItems}
-                        value={dubbingTargetLang}
-                        onChange={setDubbingTargetLang}
+                        value={dubbingTargetCode}
+                        onChange={setPreferredDubbingCode}
                         align="left"
                       />
                     </div>
