@@ -79,3 +79,5 @@ export declare function getModelPromotion(
   options?: { nowMs?: number; mode?: string; longContext?: boolean },
 ): ModelPromotion | null;
 export declare function getPromotionState(nowMs?: number): PromotionState;
+
+export function proReasoningRequested(options?: object): boolean;

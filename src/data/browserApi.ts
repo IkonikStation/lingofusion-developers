@@ -1,3 +1,4 @@
+import { proReasoningRequested } from "../../shared/textPricing.mjs";
 import { SEARCH_FEE_MICROS } from "../../shared/webTranslation.mjs";
 import { waitForDubbing } from "./dubbingApi";
 import { dubbingModels, musicModels, resolveImageModel, textModelsByPricingMode } from "./pricing";
@@ -152,7 +153,7 @@ export const defaultBrowserModelPricing: ModelPricingRecord[] = [
   { id: "LingoFusion Spark", model_id: "LingoFusion Spark", object: "model", provider: "openrouter", upstream_model_name: "qwen/qwen3.7-flash", input_per_million: 0.05, output_per_million: 0.25, is_active: true },
   { id: "LingoFusion Lite", model_id: "LingoFusion Lite", object: "model", provider: "lingofusion", upstream_model_name: "gpt-5.6-luna", input_per_million: 0.5, output_per_million: 2.0, is_active: true },
   { id: "LingoFusion", model_id: "LingoFusion", object: "model", provider: "lingofusion", upstream_model_name: "gpt-6-luna", input_per_million: 1.0, output_per_million: 5.0, is_active: true },
-  { id: "LingoFusion Pro", model_id: "LingoFusion Pro", object: "model", provider: "lingofusion", upstream_model_name: "gpt-6-sol", input_per_million: 3.5, output_per_million: 20.0, is_active: true },
+  { id: "LingoFusion Pro", model_id: "LingoFusion Pro", object: "model", provider: "lingofusion", upstream_model_name: "gpt-6.1-terra", input_per_million: 3.5, output_per_million: 20.0, is_active: true },
   { id: "Ask LingoFusion", model_id: "Ask LingoFusion", object: "model", provider: "lingofusion", upstream_model_name: "gpt-6-luna", input_per_million: 2.0, output_per_million: 5.0, is_active: true },
   { id: "LingoFusion Decisions", model_id: "LingoFusion Decisions", object: "model", provider: "lingofusion", upstream_model_name: "gpt-6-luna", input_per_million: 0.25, output_per_million: 0.0, is_active: true },
   { id: "ExplainFusion", model_id: "ExplainFusion", object: "model", provider: "lingofusion", upstream_model_name: "gpt-6-luna", input_per_million: 2.0, output_per_million: 0.5, is_active: true },
@@ -177,12 +178,7 @@ export function resolveBackendModelRouting(
 ): { upstreamModel: string; displayModel: string; reasoning?: string; reasoningEffort?: string; webSearch: boolean; webSearchCallFeeUsd: number } {
   const name = String(modelName || "LingoFusion").trim();
   const webSearchEnabled = Boolean(options?.allow_web_search || options?.web_search);
-  const reasoningEnabled = Boolean(
-    options?.reasoning ||
-      options?.reasoning_enabled ||
-      options?.reasoning_effort === "medium" ||
-      options?.reasoning === "medium",
-  );
+  const reasoningEnabled = proReasoningRequested(options);
   if (webSearchEnabled) {
     if (!["LingoFusion", "LingoFusion Pro", "LingoFusion Ultra"].includes(name)) throw new Error("Terminology lookup is available on LingoFusion, Pro and Ultra.");
     const selected = resolveBackendModelRouting(name, { ...options, allow_web_search: false, web_search: false });
@@ -241,10 +237,10 @@ export function resolveBackendModelRouting(
       };
     }
     return {
-      upstreamModel: "gpt-6-sol",
-      displayModel: "GPT-6 Sol",
-      reasoning: undefined,
-      reasoningEffort: undefined,
+      upstreamModel: "gpt-6.1-terra",
+      displayModel: "GPT-6.1 Terra",
+      reasoning: "none",
+      reasoningEffort: "none",
       webSearch: false,
       webSearchCallFeeUsd: 0,
     };

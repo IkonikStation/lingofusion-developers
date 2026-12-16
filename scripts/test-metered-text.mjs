@@ -19,7 +19,7 @@ test('speed tiers use explicit provider settings, verified actual tier and the R
   assert.ok(verifyAndPrice(fast, evidence).cost_usd < verifyAndPrice(fast, { ...evidence, service_tier: 'priority' }).cost_usd);
   assert.throws(() => verifyAndPrice(standard, { ...evidence, service_tier: 'ultrafast' }));
   assert.throws(() => verifyAndPrice(fast, { ...evidence, service_tier: undefined }));
-  const pro = prepareTextRequest({ ...body, pricing_mode: 'ultrafast' });
+  const pro = prepareTextRequest({ ...body, reasoning_enabled: true, pricing_mode: 'ultrafast' });
   assert.equal(pro.payload.model, 'gpt-6.1-sol');
   assert.equal(pro.cacheWritesEnabled, false);
   assert.equal(pro.maximum.cache_write_tokens, 0);
@@ -49,7 +49,7 @@ test('speed tiers use explicit provider settings, verified actual tier and the R
 });
 
 test('Pro Ultrafast preserves 6x retail and disables cache writes in the actual Responses payload', async () => {
-  const pro = prepareTextRequest({ model: 'LingoFusion Pro', pricing_mode: 'ultrafast', messages: [{ role: 'user', content: 'Hello' }] });
+  const pro = prepareTextRequest({ model: 'LingoFusion Pro', reasoning_enabled: true, pricing_mode: 'ultrafast', messages: [{ role: 'user', content: 'Hello' }] });
   const evidence = { id: 'resp-pro-ultrafast', model: 'gpt-6.1-sol', service_tier: 'ultrafast',
     usage: { prompt_tokens: 3600, completion_tokens: 2 } };
   const response = await fetchTextProvider(pro, {}, async (url, options) => {
@@ -71,7 +71,7 @@ test('Pro Ultrafast preserves 6x retail and disables cache writes in the actual 
     assert.throws(() => verifyAndPrice(pro, { ...evidence, usage: { ...evidence.usage, prompt_tokens_details: details } }), /Unexpected/);
   }
   for (const model of ['LingoFusion Nano', 'LingoFusion Lite', 'LingoFusion', 'ExplainFusion']) {
-    assert.throws(() => prepareTextRequest({ model, pricing_mode: 'ultrafast', messages: [{ role: 'user', content: 'Hello' }] }), /only available for Pro and Ultra/);
+    assert.throws(() => prepareTextRequest({ model, reasoning_enabled: true, pricing_mode: 'ultrafast', messages: [{ role: 'user', content: 'Hello' }] }), /only available for Pro and Ultra/);
   }
 });
 
@@ -126,7 +126,7 @@ test('Standard rates cover cold prompt writes for models that bill the full prom
     if (model !== 'Ask LingoFusion') assert.ok(prepared.maximum.gross_profit_lower_bound_usd >= 0, model);
   }
   assert.throws(() => prepareTextRequest({ model: 'LingoFusion Pro', pricing_mode: 'batch', messages: [{ role: 'user', content: 'Hello' }] }), /asynchronous Batch/);
-  assert.throws(() => prepareTextRequest({ model: 'LingoFusion Pro', messages: [{ role: 'user', content: 'a '.repeat(280000) }] }), /unavailable at the published token rates/);
+  assert.throws(() => prepareTextRequest({ model: 'LingoFusion Pro', reasoning_enabled: true, messages: [{ role: 'user', content: 'a '.repeat(280000) }] }), /unavailable at the published token rates/);
 });
 
 test('gateway quote makes no paid request; settlement/replay bills full input and does not add fees', async () => {
@@ -195,7 +195,7 @@ test('edge Pro and Ultra Ultrafast quotes, streaming, settlement and replay keep
   for (const model of ['LingoFusion Pro', 'LingoFusion Ultra']) for (const stream of [false, true]) {
     const h = harness(), email = 'ultrafast@example.com';
     h.records.set(`user_balance:${email}`, '5'); h.env.OPENROUTER_API_KEY = h.env.OPENAI_API_KEY = 'synthetic-only';
-    const body = { model, stream, pricing_mode: 'ultrafast', messages: [{ role: 'user', content: 'Hello' }] };
+    const body = { model, stream, reasoning_enabled: true, pricing_mode: 'ultrafast', messages: [{ role: 'user', content: 'Hello' }] };
     const headers = { 'Idempotency-Key': 'ultrafast-one', 'X-LingoFusion-Client-Token': 'lf_play_secure_649f7' };
     let calls = 0;
     globalThis.fetch = async (url, options) => {
@@ -418,4 +418,19 @@ test('Pro and Ultra reject conflicting usage and accept reasoning-only output', 
     assert.throws(() => price({ total_tokens: 4200 }), /token total/);
     assert.throws(() => price({ completion_tokens: 99 }), /reasoning usage/);
   }
+});
+
+test('Pro routes by reasoning setting across speeds and web search', () => {
+  const body = { model: 'LingoFusion Pro', messages: [{ role: 'user', content: 'Hello' }] };
+  for (const settings of [{}, { pricing_mode: 'fast' }, { allow_web_search: true }]) {
+    for (const off of [{}, { reasoning_enabled: false }, { reasoning: 'none' }, { reasoning: { effort: 'none' } }]) {
+      const { payload } = prepareTextRequest({ ...body, ...settings, ...off });
+      assert.equal(payload.model, 'gpt-6.1-terra');
+      assert.equal(payload.reasoning_effort, 'none');
+    }
+    const { payload } = prepareTextRequest({ ...body, ...settings, reasoning_enabled: true });
+    assert.equal(payload.model, 'gpt-6.1-sol');
+    assert.equal(payload.reasoning_effort, 'medium');
+  }
+  assert.throws(() => prepareTextRequest({ ...body, reasoning_enabled: false, pricing_mode: 'ultrafast' }), /requires reasoning/);
 });

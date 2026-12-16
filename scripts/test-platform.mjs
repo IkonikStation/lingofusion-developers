@@ -109,8 +109,8 @@ async function runTests() {
   assert.equal(lfRoute.reasoningEffort, "none");
 
   const proDefaultRoute = resolveBackendModelRouting("LingoFusion Pro", { reasoning_enabled: false });
-  assert.equal(proDefaultRoute.displayModel, "GPT-6 Sol");
-  assert.equal(proDefaultRoute.upstreamModel, "gpt-6-sol");
+  assert.equal(proDefaultRoute.displayModel, "GPT-6.1 Terra");
+  assert.equal(proDefaultRoute.upstreamModel, "gpt-6.1-terra");
 
   const proReasoningRoute = resolveBackendModelRouting("LingoFusion Pro", { reasoning_enabled: true });
   assert.equal(proReasoningRoute.displayModel, "GPT-6.1 Sol");
@@ -137,10 +137,10 @@ async function runTests() {
   assert.equal(explainRoute.reasoningEffort, "low");
 
   const webSearchRoute = resolveBackendModelRouting("LingoFusion Pro", { allow_web_search: true });
-  assert.equal(webSearchRoute.upstreamModel, "gpt-6-sol");
+  assert.equal(webSearchRoute.upstreamModel, "gpt-6.1-terra");
   assert.equal(webSearchRoute.webSearch, true);
   assert.equal(webSearchRoute.webSearchCallFeeUsd, 0.01);
-  console.log("✓ Behind-the-scenes model routing verified (GPT-5 nano, GPT-5.6 Luna, GPT-6 Luna, GPT-6 Sol / GPT-6.1 Sol, GPT-6.3 Astra, ExplainFusion, Web Search)");
+  console.log("✓ Behind-the-scenes model routing verified (GPT-5 nano, GPT-5.6 Luna, GPT-6 Luna, GPT-6.1 Terra / GPT-6.1 Sol, GPT-6.3 Astra, ExplainFusion, Web Search)");
 
   console.log("\n=== 2. Starting API Server for End-to-End Integration Tests ===");
   const serverProc = spawn("node", ["server.mjs"], {

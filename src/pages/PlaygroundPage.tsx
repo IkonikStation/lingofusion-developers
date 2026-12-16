@@ -275,7 +275,7 @@ export function PlaygroundPage({
   }, [showExtraInputExplanation]);
 
   // Speed / pricing mode for text models: "default" | "fast" | "ultrafast"
-  const [speedMode, setSpeedMode] = useState<"default" | "fast" | "ultrafast">("default");
+  const [requestedSpeed, setSpeedMode] = useState<"default" | "fast" | "ultrafast">("default");
   const [temperature, setTemperature] = useState<number>(0.7);
   const [proReasoningEnabled, setProReasoningEnabled] = useState<boolean>(false);
   const [allowWebSearch, setAllowWebSearch] = useState<boolean>(false);
@@ -783,6 +783,12 @@ export function PlaygroundPage({
     ...(autoAccuracy.trim() ? { accuracy_requirements: autoAccuracy.trim() } : {}),
   };
 
+  const supportsUltrafast = activeModel.model_id === "LingoFusion Ultra" ||
+    (activeModel.model_id === "LingoFusion Pro" && proReasoningEnabled);
+  const supportsFast = ["LingoFusion Lite", "LingoFusion", "LingoFusion Pro", "LingoFusion Ultra"].includes(activeModel.model_id);
+  const speedMode = requestedSpeed === "ultrafast" && supportsUltrafast ? "ultrafast"
+    : requestedSpeed === "fast" && supportsFast ? "fast" : "default";
+
   useEffect(() => {
     if (!["LingoFusion", "LingoFusion Pro", "LingoFusion Ultra"].includes(activeModel.model_id) || speedMode !== "default") setAllowWebSearch(false);
   }, [activeModel.model_id, speedMode]);
@@ -920,13 +926,6 @@ export function PlaygroundPage({
     const currentInput = userInput.trim();
 
 
-    const effectiveSpeedMode =
-      speedMode === "ultrafast" && ["LingoFusion Pro", "LingoFusion Ultra"].includes(activeModel.model_id)
-        ? "ultrafast"
-        : speedMode === "fast" && ["LingoFusion Lite", "LingoFusion", "LingoFusion Pro", "LingoFusion Ultra"].includes(activeModel.model_id)
-        ? "fast"
-        : "default";
-
     const payload: Record<string, unknown> = isAuto ? { ...autoPayload, max_cost_usd: textPriceQuote?.maximum_cost_usd } : {
       model: activeModel.model_id,
       from_language: fromLanguage,
@@ -934,7 +933,7 @@ export function PlaygroundPage({
       input: currentInput,
       messages: [{ role: "user", content: currentInput }],
       stream: effectiveStream,
-      pricing_mode: effectiveSpeedMode,
+      pricing_mode: speedMode,
       max_completion_tokens: outputTokenLimit,
       max_cost_usd: allowWebSearch ? (unlimitedBalance ? undefined : liveBalance) : textPriceQuote?.maximum_cost_usd,
       ...(["LingoFusion", "LingoFusion Lite"].includes(activeModel.model_id) && !allowWebSearch ? { temperature } : {}),
@@ -1154,7 +1153,7 @@ export function PlaygroundPage({
                 setTranslatedOutput(accumulatedText);
               }
               if (deltaContent || (parsed.web_search_status && !parsed.usage)) {
-                const multiplier = effectiveSpeedMode === "ultrafast" ? 6 : effectiveSpeedMode === "fast" ? 1.5 : 1;
+                const multiplier = speedMode === "ultrafast" ? 6 : speedMode === "fast" ? 1.5 : 1;
                 const liveCost = Math.ceil((promptTokens * activeModel.input_per_million + completionTokens * activeModel.output_per_million) * multiplier) / 1e6 + liveSearchCalls * getWebSearchCallRateUsd();
                 setLatestRun({
                   ...initialRun,
@@ -2786,18 +2785,14 @@ export function PlaygroundPage({
                     {!isAuto && activeModel.model_id !== "ExplainFusion" && activeModel.model_id !== "LingoFusion Explain" && (
                       <div className="flex items-center gap-1.5">
                         <select
-                          value={
-                            speedMode === "ultrafast" && !["LingoFusion Pro", "LingoFusion Ultra"].includes(activeModel.model_id)
-                              ? "default"
-                              : speedMode
-                          }
+                          value={speedMode}
                           onChange={(e) => setSpeedMode(e.target.value as "default" | "fast" | "ultrafast")}
                           aria-label="Processing speed"
                           className="h-8 rounded-xl border border-neutral-200 bg-white px-2.5 text-xs font-semibold text-neutral-900 outline-none transition focus:border-neutral-400 dark:border-white/15 dark:bg-neutral-950 dark:text-white"
                         >
                           <option value="default">Standard speed</option>
-                          {activeModel.model_id !== "LingoFusion Spark" && <option value="fast">Fast (1.5× speed · 1.5× price)</option>}
-                          {["LingoFusion Pro", "LingoFusion Ultra"].includes(activeModel.model_id) && (
+                          {supportsFast && <option value="fast">Fast (1.5× speed · 1.5× price)</option>}
+                          {supportsUltrafast && (
                             <option value="ultrafast">Ultrafast (6× speed · 6× price)</option>
                           )}
                         </select>
@@ -2975,7 +2970,10 @@ export function PlaygroundPage({
                           icon={Sparkles}
                           label="Reasoning"
                           checked={proReasoningEnabled}
-                          onChange={setProReasoningEnabled}
+                          onChange={(enabled) => {
+                            if (!enabled && speedMode === "ultrafast") setSpeedMode("default");
+                            setProReasoningEnabled(enabled);
+                          }}
                           testId="playground-pro-reasoning-toggle"
                         />
                       )}

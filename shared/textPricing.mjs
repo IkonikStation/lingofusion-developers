@@ -8,7 +8,7 @@ export const TEXT_PRICE_POLICY = Object.freeze({
   'LingoFusion Spark': { upstream: 'qwen/qwen3.7-flash', provider: 'openrouter', ri: 50, ro: 250, wi: 30, wo: 130, cached: 6, write: 38 },
   'LingoFusion Lite': { upstream: 'gpt-5.6-luna', ri: 500, ro: 2000, wi: 200, wo: 1200, cached: 20, write: 250 },
   LingoFusion: { upstream: 'gpt-6-luna', ri: 1000, ro: 5000, wi: 100, wo: 500, cached: 10, write: 125 },
-  'LingoFusion Pro': { upstream: 'gpt-6-sol', ri: 3500, ro: 20000, wi: 2000, wo: 10000, cached: 200, write: 2500 },
+  'LingoFusion Pro': { upstream: 'gpt-6.1-terra', ri: 3500, ro: 20000, wi: 1000, wo: 5000, cached: 50, write: 1250 },
   'LingoFusion Pro Reasoning': { upstream: 'gpt-6.1-sol', ri: 3500, ro: 20000, wi: 2000, wo: 10000, cached: 100, write: 2500 },
   'LingoFusion Ultra': { upstream: 'gpt-6.3-astra', ri: 20000, ro: 120000, wi: 8000, wo: 40000, cached: 400, write: 10000 },
   'Ask LingoFusion': { upstream: 'gpt-6-luna', ri: 2000, ro: 5000, wi: 100, wo: 500, cached: 10, write: 125 },
@@ -154,6 +154,12 @@ export function getPromotionState(nowMs = Date.now()) {
     serverTimeUtc: new Date(nowMs).toISOString(),
     models,
   };
+}
+
+export function proReasoningRequested(options = {}) {
+  const effort = options.reasoning_effort ?? options.reasoning?.effort ?? options.reasoning;
+  return options.reasoning_enabled === true || effort === true ||
+    ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(effort);
 }
 
 export function textPricePolicy(model, reasoning = false) {

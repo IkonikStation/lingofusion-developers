@@ -27,7 +27,7 @@ import {
   countTextTokens,
 } from "./nodeTextMetered.mjs";
 import { buildModelSystemPrompt } from "./shared/systemPrompts.mjs";
-import { getModelPromotion, getPromotionState } from "./shared/textPricing.mjs";
+import { getModelPromotion, getPromotionState, proReasoningRequested } from "./shared/textPricing.mjs";
 import { fetchTextProvider } from "./shared/textProvider.mjs";
 import { AUTO_MODEL, AUTO_NAME, AUTO_FAILED, AUTO_UNAVAILABLE, AUTO_FINGERPRINT_PREFIX, isAutoModel, prepareAutoTranslation, chooseAutoTranslation, autoQuote } from "./shared/autoTranslation.mjs";
 import {
@@ -109,7 +109,7 @@ const defaultPricingCatalog = [
   { model_id: "LingoFusion Spark", provider: "openrouter", upstream_model_name: "qwen/qwen3.7-flash", input_per_million: 0.0500, output_per_million: 0.2500, is_active: 1 },
   { model_id: "LingoFusion Lite", provider: "lingofusion", upstream_model_name: "gpt-5.6-luna", input_per_million: 0.5000, output_per_million: 2.0000, is_active: 1 },
   { model_id: "LingoFusion", provider: "lingofusion", upstream_model_name: "gpt-6-luna", input_per_million: 1.0000, output_per_million: 5.0000, is_active: 1 },
-  { model_id: "LingoFusion Pro", provider: "lingofusion", upstream_model_name: "gpt-6-sol", input_per_million: 3.5000, output_per_million: 20.0000, is_active: 1 },
+  { model_id: "LingoFusion Pro", provider: "lingofusion", upstream_model_name: "gpt-6.1-terra", input_per_million: 3.5000, output_per_million: 20.0000, is_active: 1 },
   { model_id: "Ask LingoFusion", provider: "lingofusion", upstream_model_name: "gpt-6-luna", input_per_million: 2.00, output_per_million: 5.00, is_active: 1 },
   { model_id: DECISIONS_MODEL, provider: "lingofusion", upstream_model_name: DECISIONS_UPSTREAM_MODEL, input_per_million: 0.2500, output_per_million: 0.0000, is_active: 1 },
   { model_id: "ExplainFusion", provider: "lingofusion", upstream_model_name: "gpt-6-luna", input_per_million: 2.0000, output_per_million: 0.5000, is_active: 1 },
@@ -512,19 +512,14 @@ const realModelRouting = {
   "LingoFusion Decisions": { provider: "lingofusion", model: DECISIONS_UPSTREAM_MODEL, displayModel: "GPT-6 Luna" },
   "ExplainFusion": { provider: "lingofusion", model: "gpt-6-luna", displayModel: "GPT-6 Luna" },
   "LingoFusion Explain": { provider: "lingofusion", model: "gpt-6-luna", displayModel: "GPT-6 Luna" },
-  "LingoFusion Pro": { provider: "lingofusion", model: "gpt-6-sol", displayModel: "GPT-6 Sol", reasoningModel: "gpt-6.1-sol", reasoningDisplayModel: "GPT-6.1 Sol", reasoningEffort: "medium" },
+  "LingoFusion Pro": { provider: "lingofusion", model: "gpt-6.1-terra", displayModel: "GPT-6.1 Terra", reasoningModel: "gpt-6.1-sol", reasoningDisplayModel: "GPT-6.1 Sol", reasoningEffort: "medium" },
   "LingoFusion Ultra": { provider: "lingofusion", model: "gpt-6.3-astra", displayModel: "GPT-6.3 Astra", reasoning: "persistent" },
 };
 
 export function resolveBackendModelRouting(modelName, options = {}) {
   const name = String(modelName || "LingoFusion").trim();
   const webSearchEnabled = Boolean(options.allow_web_search || options.web_search);
-  const reasoningEnabled = Boolean(
-    options.reasoning ||
-    options.reasoning_enabled ||
-    options.reasoning_effort === "medium" ||
-    options.reasoning === "medium"
-  );
+  const reasoningEnabled = proReasoningRequested(options);
   if (webSearchEnabled) {
     const route = resolveBackendModelRouting(name, { ...options, allow_web_search: false, web_search: false });
     return { ...route, webSearch: true, webSearchCallFeeUsd: getWebSearchCallRateUsd() };
@@ -582,10 +577,10 @@ export function resolveBackendModelRouting(modelName, options = {}) {
       };
     }
     return {
-      upstreamModel: "gpt-6-sol",
-      displayModel: "GPT-6 Sol",
-      reasoning: undefined,
-      reasoningEffort: undefined,
+      upstreamModel: "gpt-6.1-terra",
+      displayModel: "GPT-6.1 Terra",
+      reasoning: "none",
+      reasoningEffort: "none",
       webSearch: false,
       webSearchCallFeeUsd: 0,
     };

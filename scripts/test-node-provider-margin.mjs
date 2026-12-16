@@ -71,13 +71,13 @@ try {
   }
   for (const model of ['LingoFusion Pro', 'LingoFusion Ultra']) for (const stream of [false, true]) {
     const operation = `${model}-ultra-${stream}`;
-    const response = await api('/v1/chat/completions', { ...body, model, pricing_mode: 'ultrafast', stream }, secret, operation);
+    const response = await api('/v1/chat/completions', { ...body, model, reasoning_enabled: true, pricing_mode: 'ultrafast', stream }, secret, operation);
     assert.equal(response.status, 200); assert.match(await response.text(), /service_fee_usd/);
     const record = sql.prepare('SELECT status, result FROM text_usage_reservations WHERE operation_id = ?').get(operation);
     assert.equal(record.status, 'settled');
     assert.equal(JSON.parse(record.result).cost_usd, model === 'LingoFusion Pro' ? 0.06744 : 0.43344);
     const count = calls;
-    const replay = await api('/v1/chat/completions', { ...body, model, pricing_mode: 'ultrafast', stream }, secret, operation);
+    const replay = await api('/v1/chat/completions', { ...body, model, reasoning_enabled: true, pricing_mode: 'ultrafast', stream }, secret, operation);
     assert.equal(replay.status, 200); await replay.text(); assert.equal(calls, count);
   }
   const translation = await api('/v1/translate', { model: 'LingoFusion Pro', input: 'Hello', from_language: 'English', to_language: 'French', stream: true }, secret, 'translate-one');

@@ -206,7 +206,7 @@ test("nodeTextMetered: cache_write_tokens distinguishes ordinary reads from writ
     prepared,
     providerData: {
       id: "chatcmpl-cw-zero",
-      model: "gpt-6-sol",
+      model: "gpt-6.1-terra",
       usage: {
         prompt_tokens: 3200,
         completion_tokens: 20,
@@ -234,7 +234,7 @@ test("nodeTextMetered: cache_write_tokens distinguishes ordinary reads from writ
     prepared,
     providerData: {
       id: "chatcmpl-cw-some",
-      model: "gpt-6-sol",
+      model: "gpt-6.1-terra",
       usage: {
         prompt_tokens: 3200,
         completion_tokens: 20,

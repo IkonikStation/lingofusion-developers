@@ -3,7 +3,7 @@ import ranks from 'js-tiktoken/ranks/o200k_base';
 import { ASK_LINGOFUSION_PROMPT } from './askLingoFusionPrompt.mjs';
 import { SEARCH_MODELS, SEARCH_FEE_MICROS, SEARCH_CONTEXT_BOUND, LOOKUP_POLICY } from './webTranslation.mjs';
 import { buildPromptMessages } from './promptMessages.mjs';
-import { TEXT_PRICING_VERSION, textPricePolicy, priceTextUsage, resolveEffectivePolicy } from './textPricing.mjs';
+import { TEXT_PRICING_VERSION, proReasoningRequested, textPricePolicy, priceTextUsage, resolveEffectivePolicy } from './textPricing.mjs';
 
 // UTF-8 bytes bound byte-level token counts without constructing a tokenizer.
 const bytes = new TextEncoder();
@@ -13,10 +13,11 @@ const countConversationTokens = text => (conversationEncoder ??= new Tiktoken(ra
 
 export function prepareTextRequest(body, count = byteBound, exact = false, nowMs = Date.now()) {
   const acceptedAtMs = Number.isFinite(nowMs) ? nowMs : Date.now();
-  const reasoning = Boolean(body.reasoning || body.reasoning_enabled || ['medium', 'high', 'max', 'xhigh'].includes(body.reasoning_effort));
   const mode = String(body.pricing_mode || 'default');
-  const basePolicy = textPricePolicy(body.model || 'LingoFusion', reasoning || mode === 'ultrafast');
-  const policy = basePolicy;
+  const policy = textPricePolicy(body.model || 'LingoFusion', proReasoningRequested(body));
+  if (mode === 'ultrafast' && policy.key === 'LingoFusion Pro') {
+    throw new Error('Ultrafast requires reasoning on LingoFusion Pro. Use Standard or Fast with reasoning off.');
+  }
   if (!['default', 'instant', 'batch', 'fast', 'ultrafast'].includes(mode)) throw new Error('Unsupported pricing mode');
   if (policy.model === 'Ask LingoFusion' && mode === 'fast') throw new Error('Ask LingoFusion supports Standard speed');
   if (policy.provider === 'openrouter' && mode === 'fast') throw new Error('Spark supports Standard speed');
@@ -61,7 +62,7 @@ export function prepareTextRequest(body, count = byteBound, exact = false, nowMs
   const rawMaximum = webSearch ? 2 * inputBound + maxOutput + SEARCH_CONTEXT_BOUND : inputBound;
   const longContext = policy.provider !== 'openrouter' && rawMaximum > 272000;
   // Lock in effective retail pricing (including any active promotion) at request acceptance time (UTC).
-  const effectivePolicy = resolveEffectivePolicy(basePolicy, { nowMs: acceptedAtMs, mode, longContext });
+  const effectivePolicy = resolveEffectivePolicy(policy, { nowMs: acceptedAtMs, mode, longContext });
   const maximum = priceTextUsage({ policy: effectivePolicy, userTokens, outputTokens: maxOutput, rawInputTokens: rawMaximum, ...(cacheWritesEnabled ? {} : { cacheWriteTokens: 0 }), mode, longContext });
   if (webSearch) { maximum.chargeMicros += SEARCH_FEE_MICROS; maximum.cost_usd = maximum.chargeMicros / 1e6; }
   // Do not silently add a fee or change a published price to cover a mode

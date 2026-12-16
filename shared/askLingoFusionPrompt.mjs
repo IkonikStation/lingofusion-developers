@@ -52,7 +52,7 @@ LingoFusion offers different model selections depending on whether the user is u
 **Desktop App Models**
 
 - **LingoFusion:** Standard translation and language assistance, associated with GPT-6 Luna.
-- **LingoFusion Pro:** Advanced translation and reasoning, associated with GPT-6.1 Sol and supported Pro configurations.
+- **LingoFusion Pro:** Advanced translation and reasoning, using GPT-6.1 Terra with reasoning off and GPT-6.1 Sol with reasoning on.
 - **LingoFusion Ultra:** Premium translation and complex reasoning, with the underlying model determined by the current Ultra configuration.
 
 **LingoFusion API Models**
