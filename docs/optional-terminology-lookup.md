@@ -1,6 +1,6 @@
 # Optional terminology lookup
 
-LingoFusion, Pro and Ultra support multiple optional terminology lookups at Standard speed. The translator can return a translation directly or request the application function `lookup_terminology`. The gateway sends the model-generated query (up to 128 characters) to [DeepSeek Search](https://api-docs.deepseek.com/guides/search/). The model is instructed to omit private details. A query can contain terms from the source text.
+Spark, Lite, LingoFusion, Pro and Ultra support multiple optional terminology lookups at Standard speed. The translator can return a translation directly or request the application function `lookup_terminology`. The gateway sends the model-generated query (up to 128 characters) to [DeepSeek Search](https://api-docs.deepseek.com/guides/search/). The model is instructed to omit private details. A query can contain terms from the source text.
 
 Configure `DEEPSEEK_API_KEY` as a Cloudflare Worker secret or a server environment variable. Without it, requests with search enabled are rejected before reservation. Never put the key in browser code.
 

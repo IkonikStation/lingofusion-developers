@@ -28,7 +28,7 @@ export function prepareTextRequest(body, count = byteBound, exact = false, nowMs
   // Ultra always uses persistent reasoning, even for legacy fixed-effort clients.
   const persistent = policy.model === 'LingoFusion Ultra';
   if (body.persistent === true && !persistent) throw new Error('Persistent reasoning requires Ultra');
-  if (webSearch && (!SEARCH_MODELS.includes(policy.model) || mode !== 'default')) throw new Error('Optional terminology lookup is available on LingoFusion, Pro and Ultra at Standard speed');
+  if (webSearch && (!SEARCH_MODELS.includes(policy.model) || mode !== 'default')) throw new Error('Optional terminology lookup is available on Spark, Lite, LingoFusion, Pro and Ultra at Standard speed');
   if (body.n !== undefined && body.n !== 1) throw new Error('One completion per request is supported');
   const messages = (Array.isArray(body.messages) ? body.messages : []).filter(m => !['system', 'developer'].includes(m?.role));
   if (!messages.length || messages.some(m => !['user', 'assistant'].includes(m?.role) || typeof m.content !== 'string')) throw new Error('Text user/assistant messages are required');

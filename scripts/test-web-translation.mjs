@@ -20,22 +20,23 @@ function fixture(calls, results, stream) {
     const p = JSON.parse(options.body);
     calls.push({ url, p, headers: options.headers });
     if (url === searchUrl) return results === null ? new Response('', { status: 503 }) : Response.json({ results });
-    const response = reply(p.model, !p.previous_response_id);
+    const continued = p.previous_response_id || p.input.at(-1).type === 'function_call_output';
+    const response = reply(p.model, !continued);
     if (!stream) return Response.json(response);
     const events = [{ type: 'response.created', response }];
-    if (p.previous_response_id) events.push({ type: 'response.output_text.delta', delta: 'Que signifie ce terme ?' });
+    if (continued) events.push({ type: 'response.output_text.delta', delta: 'Que signifie ce terme ?' });
     events.push({ type: 'response.completed', response });
     return new Response(events.map(e => 'data: ' + JSON.stringify(e) + '\n\n').join(''));
   };
 }
 
 test('without a requested lookup only the translator runs, with no search fee', async () => {
-  for (const model of ['LingoFusion', 'LingoFusion Pro', 'LingoFusion Ultra']) {
+  for (const model of ['LingoFusion Spark', 'LingoFusion Lite', 'LingoFusion', 'LingoFusion Pro', 'LingoFusion Ultra']) {
     const prepared = prepareTextRequest(body(model));
     let calls = 0;
     const r = await fetchTextProvider(prepared, {}, async (url, options) => {
       calls++;
-      assert.equal(url, 'https://api.openai.com/v1/responses');
+      assert.equal(url, model === 'LingoFusion Spark' ? 'https://openrouter.ai/api/v1/responses' : 'https://api.openai.com/v1/responses');
       const p = JSON.parse(options.body);
       assert.equal(p.model, prepared.policy.upstream);
       assert.doesNotMatch(JSON.stringify(p.input), /External lookup is unavailable|at most one targeted lookup/);
@@ -48,7 +49,7 @@ test('without a requested lookup only the translator runs, with no search fee', 
     assert.equal(verifyAndPrice(prepared, await r.json()).web_search_cost_usd, 0);
     assert.equal(calls, 1);
   }
-  assert.throws(() => prepareTextRequest(body('LingoFusion Lite')), /Standard speed/);
+  assert.throws(() => prepareTextRequest({ ...body('LingoFusion Lite'), pricing_mode: 'fast' }), /Standard speed/);
   assert.throws(() => prepareTextRequest({ ...body('LingoFusion'), tools: [{}] }), /Client-defined/);
 });
 
@@ -61,15 +62,21 @@ test('missing DeepSeek key blocks lookup before reservation', async () => {
   assert.equal((await billing(h.env, { action: 'balance', email })).balance_usd, 10);
 });
 
-for (const stream of [false, true]) test('one standalone DeepSeek lookup, combined usage and replay, stream=' + stream, async t => {
+for (const [model, upstream, cost] of [
+  ['LingoFusion Spark', 'qwen/qwen3.7-flash', 0.010405],
+  ['LingoFusion Lite', 'gpt-5.6-luna', 0.01404],
+  ['LingoFusion', 'gpt-6-luna', 0.0181],
+]) for (const stream of [false, true]) test(model + ' DeepSeek lookup, combined usage and replay, stream=' + stream, async t => {
+  const spark = model === 'LingoFusion Spark';
   const h = harness(), email = 'lookup@example.invalid', calls = [];
   h.records.set('user_balance:' + email, '10');
   h.env.OPENAI_API_KEY = 'synthetic-only';
+  h.env.OPENROUTER_API_KEY = 'router-only';
   h.env.DEEPSEEK_API_KEY = 'search-only';
   t.mock.method(globalThis, 'fetch', fixture(calls, [result], stream));
   const headers = { 'Idempotency-Key': 'lookup-one', 'X-LingoFusion-Client-Token': 'lf_play_secure_649f7' };
   for (let i = 0; i < 2; i++) {
-    const r = await h.api('/api/playground/chat', { ...body('LingoFusion'), stream }, email, headers);
+    const r = await h.api('/api/playground/chat', { ...body(model), stream }, email, headers);
     const text = await r.text();
     assert.equal(r.status, 200, text);
     assert.match(text, /Que signifie/);
@@ -77,10 +84,20 @@ for (const stream of [false, true]) test('one standalone DeepSeek lookup, combin
     assert.equal(calls[1].url, searchUrl);
     assert.deepEqual(calls[1].p, { query, count: 5 });
     assert.equal(calls[1].headers.Authorization, 'Bearer search-only');
-    assert.equal(calls[2].p.previous_response_id, 'start');
+    for (const call of [calls[0], calls[2]]) {
+      assert.equal(call.p.model, upstream);
+      assert.equal(call.url, spark ? 'https://openrouter.ai/api/v1/responses' : 'https://api.openai.com/v1/responses');
+      assert.equal(call.headers.Authorization, spark ? 'Bearer router-only' : 'Bearer synthetic-only');
+    }
+    if (spark) {
+      assert.equal(calls[2].p.previous_response_id, undefined);
+      assert.deepEqual(calls[2].p.input.slice(0, -2), calls[0].p.input);
+      assert.equal(calls[2].p.input.at(-2).type, 'function_call');
+      assert.equal(calls[2].p.input.at(-1).call_id, 'term');
+    } else assert.equal(calls[2].p.previous_response_id, 'start');
     assert.equal(calls[2].p.max_output_tokens, 502);
     assert.equal(calls[2].p.tools[0].name, 'lookup_terminology');
-    assert.match(calls[2].p.input[0].output, /rare word/);
+    assert.match(calls[2].p.input.at(-1).output, /rare word/);
     const receipt = await billing(h.env, { action: 'usageStatus', email, operationId: 'lookup-one' });
     assert.equal(receipt.status, 'settled', text);
     const data = receipt.result;
@@ -88,8 +105,8 @@ for (const stream of [false, true]) test('one standalone DeepSeek lookup, combin
     assert.equal(data.usage.prompt_tokens, 8000);
     assert.equal(data.usage.completion_tokens, 20);
     assert.equal(data.usage.completion_tokens_details.reasoning_tokens, 6);
-    assert.equal(data.cost_usd, 0.0181);
-    assert.equal(receipt.balance_usd, 9.9819);
+    assert.equal(data.cost_usd, cost);
+    assert.equal(receipt.balance_usd, 10 - cost);
     assert.equal(data.web_search_sources[0].title, result.title);
   }
 });
@@ -219,3 +236,34 @@ for (const stream of [false, true]) for (const limit of ['none', 'balance', 'cap
     }
   });
 }
+
+test('Spark carries each tool exchange forward and finishes after a duplicate query', async () => {
+  const prepared = prepareTextRequest(body('LingoFusion Spark'));
+  prepared.extendSearch = async () => true;
+  let turns = 0, searches = 0;
+  const response = await fetchTextProvider(prepared, {}, async (url, options) => {
+    if (url === searchUrl) {
+      searches++;
+      return Response.json({ results: [result] });
+    }
+    const p = JSON.parse(options.body);
+    const history = p.input.slice(prepared.payload.messages.length);
+    assert.equal(history.length, 2 * turns);
+    for (let i = 0; i < turns; i++) {
+      assert.equal(history[2 * i].call_id, 'call-' + i);
+      assert.equal(history[2 * i + 1].call_id, 'call-' + i);
+    }
+    assert.equal(p.tools.length, turns < 3 ? 1 : 0);
+    const data = reply(p.model, turns < 3);
+    data.id = 'turn-' + turns;
+    if (turns < 3) {
+      data.output[0].call_id = 'call-' + turns;
+      data.output[0].arguments = JSON.stringify({ query: turns === 0 ? query : 'second term' });
+    } else assert.equal(JSON.parse(history.at(-1).output).status, 'duplicate');
+    turns++;
+    return Response.json(data);
+  }, undefined, 'fixture');
+  assert.equal(turns, 4);
+  assert.equal(searches, 2);
+  assert.equal(verifyAndPrice(prepared, await response.json()).web_search_cost_usd, 0.02);
+});

@@ -1,5 +1,5 @@
 import { proReasoningRequested } from "../../shared/textPricing.mjs";
-import { SEARCH_FEE_MICROS } from "../../shared/webTranslation.mjs";
+import { SEARCH_FEE_MICROS, SEARCH_MODELS } from "../../shared/webTranslation.mjs";
 import { waitForDubbing } from "./dubbingApi";
 import { dubbingModels, musicModels, resolveImageModel, textModelsByPricingMode } from "./pricing";
 import type { TextPricingMode } from "./pricing";
@@ -180,7 +180,7 @@ export function resolveBackendModelRouting(
   const webSearchEnabled = Boolean(options?.allow_web_search || options?.web_search);
   const reasoningEnabled = proReasoningRequested(options);
   if (webSearchEnabled) {
-    if (!["LingoFusion", "LingoFusion Pro", "LingoFusion Ultra"].includes(name)) throw new Error("Terminology lookup is available on LingoFusion, Pro and Ultra.");
+    if (!SEARCH_MODELS.includes(name)) throw new Error("Terminology lookup is unavailable for this model.");
     const selected = resolveBackendModelRouting(name, { ...options, allow_web_search: false, web_search: false });
     return { ...selected, webSearch: true, webSearchCallFeeUsd: getWebSearchCallRateUsd() };
   }

@@ -3,7 +3,7 @@ import { completedMusicUrl, streamingMusicUrl } from "../../shared/musicPlayback
 import { ChallengeLauncher } from '../components/Challenge';
 import { AskLingoFusionPanel } from "../components/AskLingoFusionPanel";
 import { DecisionsPanel } from "../components/DecisionsPanel";
-import { LOOKUP_POLICY } from "../../shared/webTranslation.mjs";
+import { LOOKUP_POLICY, SEARCH_MODELS } from "../../shared/webTranslation.mjs";
 import { buildPromptMessages } from "../../shared/promptMessages.mjs";
 import { TranscriptionPanel } from '../components/TranscriptionPanel';
 import { waitForDubbing } from "../data/dubbingApi";
@@ -790,7 +790,7 @@ export function PlaygroundPage({
     : requestedSpeed === "fast" && supportsFast ? "fast" : "default";
 
   useEffect(() => {
-    if (!["LingoFusion", "LingoFusion Pro", "LingoFusion Ultra"].includes(activeModel.model_id) || speedMode !== "default") setAllowWebSearch(false);
+    if (!SEARCH_MODELS.includes(activeModel.model_id) || speedMode !== "default") setAllowWebSearch(false);
   }, [activeModel.model_id, speedMode]);
 
   // Live token estimate & pricing calculator while typing in Playground
@@ -2956,7 +2956,7 @@ export function PlaygroundPage({
                         onChange={setStreamToggle}
                         testId="playground-stream-toggle"
                       />}
-                      {["LingoFusion", "LingoFusion Pro", "LingoFusion Ultra"].includes(activeModel.model_id) && (
+                      {SEARCH_MODELS.includes(activeModel.model_id) && (
                         <SwitchRow
                           icon={Globe}
                           label="LingoFusion Web Search"

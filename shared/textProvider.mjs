@@ -22,7 +22,8 @@ function chatResult(response) {
 export async function fetchTextProvider(prepared, options, providerFetch = fetch,
   endpoint = 'https://api.openai.com/v1/chat/completions', searchKey) {
   const payload = prepared.payload;
-  if (prepared.policy.provider === 'openrouter') {
+  const openRouter = prepared.policy.provider === 'openrouter';
+  if (openRouter && !prepared.webSearch) {
     return providerFetch('https://openrouter.ai/api/v1/chat/completions', {
       ...options,
       body: JSON.stringify({
@@ -38,15 +39,16 @@ export async function fetchTextProvider(prepared, options, providerFetch = fetch
   if (prepared.mode !== 'ultrafast' && !prepared.webSearch && !prepared.persistent) {
     return providerFetch(endpoint, { ...options, body: JSON.stringify(payload) });
   }
-  if (endpoint !== 'https://api.openai.com/v1/chat/completions') throw new Error('Unverified Ultrafast endpoint');
-  const input = payload.messages.map(message => ({ ...message,
+  if (!openRouter && endpoint !== 'https://api.openai.com/v1/chat/completions') throw new Error('Unverified Ultrafast endpoint');
+  const input = payload.messages.map(message => ({ ...(openRouter && { type: 'message' }), ...message,
     content: Array.isArray(message.content) ? message.content.map(part => ({ ...part, type: 'input_text' })) : message.content }));
   if (prepared.webSearch && !searchConfigured(searchKey)) throw new Error('DeepSeek Search is not configured');
   const tools = prepared.persistent ? [{ type: 'clock' }] : [];
   const base = { model: payload.model, stream: payload.stream, service_tier: payload.service_tier,
-    reasoning: prepared.persistent ? payload.reasoning : { effort: payload.reasoning_effort },
+    reasoning: openRouter ? { enabled: false } : prepared.persistent ? payload.reasoning : { effort: payload.reasoning_effort },
     prompt_cache_options: payload.prompt_cache_options };
-  const send = params => providerFetch('https://api.openai.com/v1/responses', {
+  const responsesUrl = openRouter ? 'https://openrouter.ai/api/v1/responses' : 'https://api.openai.com/v1/responses';
+  const send = params => providerFetch(responsesUrl, {
     ...options, body: JSON.stringify({ ...base, ...params }),
   });
   const first = await send({ input, max_output_tokens: payload.max_completion_tokens,
@@ -105,9 +107,14 @@ export async function fetchTextProvider(prepared, options, providerFetch = fetch
       // Fund another optional lookup AND the final answer before reoffering the tool.
       canSearch = !prepared.stopSearch && lookup.status !== 'unavailable' && lookup.status !== 'duplicate' && remaining > 16 &&
         await fundContinuation(prepared, result, current.usage, output, remaining);
-      const next = await send({ previous_response_id: current.id, max_output_tokens: remaining,
+      const toolResult = { type: 'function_call_output', call_id: call.call_id, output };
+      // OpenRouter is stateless. Replay the conversation and each matched tool exchange.
+      if (openRouter) input.push(call, toolResult);
+      const next = await send({
+        ...(openRouter ? { input } : { previous_response_id: current.id, input: [toolResult] }),
+        max_output_tokens: remaining,
         ...(canSearch ? { tools: [lookupTool, ...tools], tool_choice: 'auto', parallel_tool_calls: false } : { tools }),
-        input: [{ type: 'function_call_output', call_id: call.call_id, output }] });
+      });
       if (!next.ok) throw new Error('Translation continuation failed');
       current = await read(next);
       if (!current.id || responseIds.has(current.id) || current.model !== result.model || current.service_tier !== result.service_tier) {
