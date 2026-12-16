@@ -2774,9 +2774,6 @@ export function PlaygroundPage({
                     <span className="playground-rate font-sans tabular-nums text-[11px] text-neutral-500 dark:text-neutral-400">
                       ${((dubbingModels.find((model) => model.model === selectedDubbingModel)?.priceUsd) ?? 0).toFixed(2)} / min
                     </span>
-                    <span className="basis-full text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
-                      {dubbingModels.find((model) => model.model === selectedDubbingModel)?.description}
-                    </span>
                   </>
                 )}
 

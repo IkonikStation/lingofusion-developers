@@ -38,7 +38,6 @@ export type SimpleModel = {
   model: string;
   priceUsd: number | null;
   pricingUnit?: "per_1k_characters" | "per_second" | "per_minute" | "per_song" | "per_generation" | "per_500_extractions" | "per_1m_extractions" | "per_page_plus_text";
-  description?: string;
   languageCount?: number;
 };
 
@@ -210,14 +209,12 @@ export const dubbingModels: SimpleModel[] = [
     priceUsd: 1.00,
     pricingUnit: "per_minute",
     languageCount: 29,
-    description: "Translate and dub your videos into 29 languages with a straightforward, accessible dubbing experience. Ideal for everyday content, casual projects, and anyone looking for a simple way to reach a wider audience.",
   },
   {
     model: "LingoFusion Dubbing",
     priceUsd: 4.00,
     pricingUnit: "per_minute",
     languageCount: 92,
-    description: "Transform your videos into 92 languages with advanced dubbing that captures the original speaker's emotion, tone, and delivery. Natural-sounding translations and precise synchronization help every conversation feel authentic, expressive, and true to the original.",
   },
 ];
 
