@@ -31,3 +31,30 @@ test('custom lyrics reach Treblo v3 and are omitted for instrumental songs', asy
   assert.equal('lyrics' in received[1],false);
  } finally {globalThis.fetch=original;}
 });
+
+test("song download streams only finished audio and needs no new credits", async t => {
+  const h = harness();
+  h.env.TREBLO_API_KEY = "test-provider";
+  const headers = { Origin: "https://ikonikstation.github.io" };
+  const download = user => h.api("/api/playground/music?id=song-1&download=1", undefined, user, headers);
+  const file = "https://media.example.invalid/full.mp3";
+  let status = "GENERATING_STREAMING_READY";
+  const requests = t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (url === file) {
+      assert.equal(options, undefined);
+      return new Response("full song", { headers: { "Content-Type": "audio/mpeg" } });
+    }
+    assert.equal(url, "https://api.treblo.com/v1/generations/song-1");
+    return Response.json({ status, song_paths: [file] });
+  });
+  assert.equal((await download()).status, 401);
+  assert.equal(requests.mock.callCount(), 0);
+  const user = "music@example.invalid";
+  assert.equal((await download(user)).status, 409);
+  assert.equal(requests.mock.callCount(), 1);
+  status = "SUCCESS";
+  const result = await download(user);
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get("Content-Type"), "audio/mpeg");
+  assert.equal(await result.text(), "full song");
+});

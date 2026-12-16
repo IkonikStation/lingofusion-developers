@@ -460,7 +460,8 @@ export function PlaygroundPage({
   const [musicDurationSeconds, setMusicDurationSeconds] = useState<number>(30);
   const [musicLyrics, setMusicLyrics] = useState<string>("");
   const [musicInstrumental, setMusicInstrumental] = useState<boolean>(false);
-  const [musicAudioUrl, setMusicAudioUrl] = useState<string | null>(null);
+  const [finishedSong, setFinishedSong] = useState<{ url: string; taskId: string } | null>(null);
+  const musicAudioUrl = finishedSong?.url ?? null;
   const [musicRunning, setMusicRunning] = useState<boolean>(false);
   const [musicStreamUrl, setMusicStreamUrl] = useState<string | null>(null);
   const [musicElapsedSeconds, setMusicElapsedSeconds] = useState<number>(0);
@@ -1538,7 +1539,7 @@ export function PlaygroundPage({
     setErrorBanner(null);
     setMusicRunning(true);
     setMusicStreamUrl(null);
-    setMusicAudioUrl(null);
+    setFinishedSong(null);
 
     const runId = `music-${Date.now()}`;
     const payload = {
@@ -1625,7 +1626,7 @@ export function PlaygroundPage({
         }
       }
       if (!completedUrl) throw new Error("Music generation timed out. Please try again.");
-      setMusicAudioUrl(completedUrl);
+      setFinishedSong({ url: completedUrl, taskId });
 
       await loadModelsAndState();
     } catch (err) {
@@ -3450,7 +3451,7 @@ export function PlaygroundPage({
                           setUserInput("");
                           setMusicLyrics("");
                           if (!musicRunning) {
-                            setMusicAudioUrl(null);
+                            setFinishedSong(null);
                             setMusicStreamUrl(null);
                           }
                         }}
@@ -3502,16 +3503,7 @@ export function PlaygroundPage({
                   <span className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
                     Music output
                   </span>
-                  {musicAudioUrl && (
-                    <a
-                      href={musicAudioUrl}
-                      download={`lingofusion-music-${Date.now()}.mp3`}
-                      className="inline-flex items-center gap-1 text-[11px] text-neutral-500 hover:text-neutral-900 dark:hover:text-white"
-                    >
-                      <Download className="h-3 w-3" />
-                      Download audio
-                    </a>
-                  )}
+                  {finishedSong && <SongDownload key={finishedSong.taskId} {...finishedSong} />}
                 </div>
 
                 <div
@@ -3964,5 +3956,56 @@ export function PlaygroundPage({
       </div>
       )}
     </section>
+  );
+}
+
+async function readSong(response: Response) {
+  if (!response.ok) throw new Error("Song unavailable");
+  const blob = await response.blob();
+  if (!blob.size || (blob.type && !/^(audio\/|application\/octet-stream)/i.test(blob.type))) {
+    throw new Error("Invalid song file");
+  }
+  return blob;
+}
+
+function SongDownload({ url, taskId }: { url: string; taskId: string }) {
+  const [state, setState] = useState<"idle" | "saving" | "failed">("idle");
+
+  async function download() {
+    setState("saving");
+    try {
+      // A cross-origin download attribute can navigate away from the player.
+      const song = await fetch(url, { credentials: "omit" }).then(readSong).catch(async () => {
+        const gateway = DEFAULT_EDGE_GATEWAY_URL || getApiBaseUrl();
+        const query = new URLSearchParams({ id: taskId, download: "1" });
+        return readSong(await fetch(`${gateway}/api/playground/music?${query}`, {
+          headers: { Authorization: `Bearer ${getCurrentUser().sessionToken}` },
+        }));
+      });
+      const extension = ({ "audio/wav": "wav", "audio/x-wav": "wav", "audio/mp4": "m4a",
+        "audio/flac": "flac", "audio/ogg": "ogg", "audio/webm": "webm" } as Record<string, string>)[song.type.split(";")[0]] ?? "mp3";
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(song);
+      link.download = `lingofusion-music-${Date.now()}.${extension}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      setState("idle");
+    } catch {
+      setState("failed");
+    }
+  }
+
+  return (
+    <div className="text-right">
+      <button type="button" data-testid="playground-music-download-btn" onClick={download}
+        disabled={state === "saving"}
+        className="pressable inline-flex items-center gap-1.5 rounded-lg bg-neutral-950 px-3 py-2 text-xs font-semibold text-white disabled:opacity-60 dark:bg-white dark:text-neutral-950">
+        {state === "saving" ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+        {state === "saving" ? "Downloading…" : state === "failed" ? "Retry download" : "Download song"}
+      </button>
+      {state === "failed" && <p role="alert" className="mt-1 text-xs">Couldn’t download the song.</p>}
+    </div>
   );
 }

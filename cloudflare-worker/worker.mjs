@@ -1215,7 +1215,11 @@ export default {
           return jsonResponse({ error: "missing_task_id", message: "Task ID is required." }, 400, requestOrigin);
         }
 
-        const pollRes = await fetch(`https://api.treblo.com/v1/generations/${taskId}`, {
+        const download = path === "/api/playground/music" && url.searchParams.get("download") === "1";
+        if (download && !(await signedInUser())) {
+          return jsonResponse({ message: "Sign in to download music." }, 401, requestOrigin);
+        }
+        const pollRes = await fetch(`https://api.treblo.com/v1/generations/${encodeURIComponent(taskId)}`, {
           headers: {
             "Authorization": `Bearer ${trebloKey}`,
           },
@@ -1226,6 +1230,25 @@ export default {
         }
 
         const pollData = await pollRes.json();
+        if (download) {
+          // Only fetch the finished provider file. Never forward credentials to the media host.
+          const file = pollData.song_paths?.[0];
+          if (pollData.status !== "SUCCESS" || !file) {
+            return jsonResponse({ message: "Song unavailable." }, 409, requestOrigin);
+          }
+          if (new URL(file).protocol !== "https:") return jsonResponse({ message: "Invalid song URL." }, 502, requestOrigin);
+          const audio = await fetch(file);
+          const type = audio.headers.get("Content-Type") || "audio/mpeg";
+          if (!audio.ok || !audio.body || !/^(audio\/|application\/octet-stream)/i.test(type)) {
+            return jsonResponse({ message: "Song download failed." }, 502, requestOrigin);
+          }
+          return new Response(audio.body, { headers: {
+            ...getCorsHeaders(requestOrigin),
+            "Content-Type": type,
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": "attachment",
+          } });
+        }
         if (pollData.status === "SUCCESS" && Array.isArray(pollData.song_paths) && pollData.song_paths.length > 0) {
           return jsonResponse({
             id: taskId,
