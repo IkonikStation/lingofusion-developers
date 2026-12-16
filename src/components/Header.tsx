@@ -40,12 +40,12 @@ type HeaderProps = {
 };
 
 const navItems = [
-  { label: "Overview", page: "Overview" },
-  { label: "Models", page: "Models" },
-  { label: "Pricing", page: "Pricing" },
-  { label: "Subscriptions", page: "Subscription Prices" },
-  { label: "Playground", page: "Playground" },
-  { label: "Docs", page: "Quickstart" },
+  { label: "Overview", page: "Overview", href: "docs/overview/" },
+  { label: "Models", page: "Models", href: "models/" },
+  { label: "Pricing", page: "Pricing", href: "" },
+  { label: "Subscriptions", page: "Subscription Prices", href: "subscriptions/" },
+  { label: "Playground", page: "Playground", href: "playground/" },
+  { label: "Docs", page: "Quickstart", href: "docs/quickstart/" },
 ] as const;
 
 export function Header({
@@ -166,14 +166,19 @@ export function Header({
           </button>
 
           {/* Center/Left Nav links */}
-          <nav className="ml-4 hidden items-center gap-1 2xl:flex">
+          <nav aria-label="Developer portal" className="ml-4 hidden items-center gap-1 2xl:flex">
             {navItems.map((item) => {
               const active = isCurrent(item.page);
               return (
-                <button
+                <a
                   key={item.label}
-                  type="button"
-                  onClick={() => navigate(item.page)}
+                  href={`${import.meta.env.BASE_URL}${item.href}`}
+                  aria-current={active && (item.page !== "Quickstart" || activePage === "Quickstart") ? "page" : undefined}
+                  onClick={(event) => {
+                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    navigate(item.page);
+                  }}
                   className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
                     active
                       ? "bg-neutral-100 text-neutral-950 font-semibold dark:bg-neutral-800/80 dark:text-white"
@@ -181,7 +186,7 @@ export function Header({
                   }`}
                 >
                   {item.label}
-                </button>
+                </a>
               );
             })}
           </nav>
@@ -221,6 +226,7 @@ export function Header({
                 if (e.key === "Escape") setSearchOpen(false);
               }}
               placeholder="Search API reference..."
+              aria-label="Search API reference"
               className="h-8 w-full rounded-md border border-neutral-200 bg-neutral-50/80 pl-8 pr-10 text-xs text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-neutral-400 focus:bg-white dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-neutral-600"
             />
             <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-neutral-200 bg-white px-1 py-0.2 font-mono text-[9px] text-neutral-400 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-500">

@@ -59,12 +59,7 @@ jobs:
       - name: Build site
         env:
           VITE_LINGOFUSION_GATEWAY_URL: ${{ vars.VITE_LINGOFUSION_GATEWAY_URL }}
-        run: |
-          pnpm build
-          mkdir -p dist/models
-          cp dist/index.html dist/models/index.html
-          cp dist/index.html dist/404.html
-          touch dist/.nojekyll
+        run: pnpm build && node scripts/test-public-pages.mjs
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

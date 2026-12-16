@@ -61,6 +61,8 @@ const searchItems = Array.from(
   ]),
 );
 
+import publicPages from "./data/public-pages.json";
+import { stripBasePath } from "./lib/utils";
 import { useLocale } from "./locales/context";
 
 import { browserApi, getApiBaseUrl, shouldUseBrowserApi } from "./data/browserApi";
@@ -242,38 +244,44 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.title =
-      activePage === "Pricing"
-        ? `${tc("API Prices")} | LingoFusion Developers`
-        : `${tc(activePage)} | LingoFusion Developers`;
-
-    const description =
-      isSubscriptionPage
-        ? "Compare LingoFusion Free, Pro, Ultra, and Teams subscription plans for consumer translation and Advanced TTS."
-        : activePage === "Pricing"
-        ? "LingoFusion API pricing for text, speech, transcription, dubbing, image, PDF, and music models."
-        : activePage === "Terms of Service"
-        ? "LingoFusion Terms of Service governing desktop applications, mobile applications, websites, developer APIs, models, and associated services."
-        : activePage === "Privacy Policy"
-        ? "LingoFusion Privacy Policy summarizing local-first storage, processing, retention, and user privacy rights."
-        : pageSummaries[activePage] ?? pageSummaries.Overview;
-
-    let meta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
-    if (!meta) {
-      meta = document.createElement("meta");
-      meta.name = "description";
-      document.head.append(meta);
+    const route = stripBasePath(window.location.pathname).replace(/\/+$/, "") + "/";
+    const publicPage = Object.prototype.hasOwnProperty.call(publicPages, route)
+      ? publicPages[route as keyof typeof publicPages]
+      : undefined;
+    document.title = `${tc(publicPage?.[0] ?? activePage)} | LingoFusion Developers`;
+    function updateMeta(attribute: "name" | "property", key: string, value: string) {
+      let tag = document.querySelector<HTMLMetaElement>(`meta[${attribute}="${key}"]`);
+      if (!tag) {
+        tag = document.createElement("meta");
+        tag.setAttribute(attribute, key);
+        document.head.append(tag);
+      }
+      tag.content = value;
     }
-    meta.content = tc(description);
-
-    let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    if (!canonical) {
-      canonical = document.createElement("link");
+    const description = tc(publicPage?.[1] ?? pageSummaries[activePage] ?? pageSummaries.Overview);
+    updateMeta("name", "description", description);
+    updateMeta("name", "robots", publicPage ? "index, follow" : "noindex, follow");
+    const oldCanonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (publicPage) {
+      const url = `https://ikonikstation.github.io/lingofusion-developers${route}`;
+      const canonical = oldCanonical ?? document.createElement("link");
       canonical.rel = "canonical";
-      document.head.append(canonical);
+      canonical.href = url;
+      if (!oldCanonical) document.head.append(canonical);
+      updateMeta("property", "og:type", "website");
+      updateMeta("property", "og:title", document.title);
+      updateMeta("property", "og:description", description);
+      updateMeta("property", "og:url", url);
+    } else {
+      oldCanonical?.remove();
+      document.querySelectorAll('meta[property^="og:"]').forEach((tag) => tag.remove());
     }
-    canonical.href = `${window.location.origin}${window.location.pathname}`;
-  }, [activePage, isSubscriptionPage, tc]);
+    const structuredData = document.querySelector<HTMLScriptElement>('script[type="application/ld+json"]');
+    if (structuredData) {
+      const structuredUrl = JSON.parse(structuredData.textContent ?? "{}").url;
+      if (structuredUrl !== document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href) structuredData.remove();
+    }
+  }, [activePage, playgroundQuery, tc]);
 
   useEffect(() => {
     if (isSubscriptionPage) return;
@@ -330,6 +338,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-white text-neutral-950 selection:bg-neutral-900 selection:text-white dark:bg-[#09090b] dark:text-neutral-100 dark:selection:bg-neutral-100 dark:selection:text-neutral-950">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded focus:bg-white focus:px-4 focus:py-2 focus:text-black focus:outline focus:outline-2">Skip to content</a>
       {!isSubscriptionPage && (
         <div className="site-scroll-progress" aria-hidden="true">
           <span ref={scrollProgressRef} />
@@ -394,7 +403,7 @@ export default function App() {
           onCloseMobile={() => setMobileOpen(false)}
         />
 
-        <main id="main-content" className="site-main min-w-0 flex-1 overflow-hidden px-4 py-6 sm:px-8 sm:py-10 lg:px-12">
+        <main id="main-content" tabIndex={-1} className="site-main min-w-0 flex-1 overflow-hidden px-4 py-6 sm:px-8 sm:py-10 lg:px-12">
           <CreditOfferBanner userId={currentUser.id} onSignIn={() => setAuthModalOpen(true)} onClaim={() => void refreshLiveBalance()} />
           {activePage !== "Terms of Service" && activePage !== "Privacy Policy" && (
             <div className="mx-auto mb-6 max-w-7xl">

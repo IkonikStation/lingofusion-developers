@@ -205,6 +205,7 @@ export function Sidebar({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search"
+                aria-label="Search developer documentation"
                 className="h-8 w-full rounded-lg border border-neutral-200 bg-neutral-50/80 pl-8 pr-8 text-xs text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-neutral-400 focus:bg-white dark:border-neutral-800 dark:bg-[#1a1a1a] dark:text-neutral-100 dark:focus:border-neutral-700"
               />
               <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 font-mono text-[10px] text-neutral-400">

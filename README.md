@@ -1,6 +1,6 @@
 # LingoFusion Developers
 
-The LingoFusion API pricing, model catalog (`LingoFusion Nano` to `LingoFusion Ultra`), subscription comparison, documentation, interactive translation playground, and prepaid token billing platform.
+LingoFusion Developers is the developer portal for LingoFusion, maintained by IkonikStation. The [public portal](https://ikonikstation.github.io/lingofusion-developers/) provides API documentation, published usage pricing, a model catalog, and a translation Playground. The deployed API gateway is separate from the website.
 
 ## Development
 
@@ -35,7 +35,7 @@ Enterprise forms for 1,000 or more seats send an automatic acknowledgement to th
 
 ## Deployment
 
-Pushes to `main` deploy the static frontend to GitHub Pages. The Pages build includes an SPA fallback for `/models`, `/playground`, and subscription routes.
+Pushes to `main` deploy the static frontend to GitHub Pages. The Pages build generates [indexable public pages and a sitemap](https://ikonikstation.github.io/lingofusion-developers/sitemap.xml) and noindex shells for the interactive flows and fallback routes. See the [search visibility audit](docs/search-visibility-audit.md).
 
 The Pages workflow does not deploy the API. To enable LingoFusion Auto in production, deploy the Cloudflare Worker from this repository (entry point in `wrangler.toml`). It uses the existing `OPENAI_API_KEY` (Decisions and translation), `OPENROUTER_API_KEY` (Spark), and billing bindings. For the Node API, run with `LINGOFUSION_REAL_MODELS=true` and the same provider keys. Check `GET /v1/models` for `lingofusion-auto` before testing paid translation traffic. The Developer Playground checks that listing before enabling Auto.
 

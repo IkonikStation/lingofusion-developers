@@ -1,2 +1,4 @@
+# GitHub Pages serves this file under the project path. Crawler rules
+# are only enforced when served as /robots.txt at the origin.
 User-agent: *
-Disallow: /
+Sitemap: https://ikonikstation.github.io/lingofusion-developers/sitemap.xml

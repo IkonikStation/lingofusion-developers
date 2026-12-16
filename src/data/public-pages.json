@@ -1,0 +1,9 @@
+{
+  "/": ["LingoFusion Developers: API Pricing", "LingoFusion Developers is the developer portal for LingoFusion, maintained by IkonikStation. Compare published API text translation rates, browse the model catalog, and find integration documentation."],
+  "/models/": ["API Model Catalog", "Compare LingoFusion API translation models and use the deployed model catalog to check availability. Hosted API models are separate from local desktop models."],
+  "/docs/overview/": ["API Documentation", "Learn how to integrate the LingoFusion translation API, authenticate requests, discover models, and understand usage pricing."],
+  "/docs/quickstart/": ["Translation API Quickstart", "Check the configured API gateway’s model catalog, then send a JSON translation request with a developer API key."],
+  "/docs/text-generation/": ["Text Translation API Reference", "Find the translation endpoint, request fields, authentication requirements, and links to text translation rates."],
+  "/docs/lingofusion-auto/": ["LingoFusion Auto API", "LingoFusion Auto selects a translation model for an API request, reports the selected model, and uses that model’s rates without a separate routing fee."],
+  "/subscriptions/": ["Desktop App Subscriptions", "Compare LingoFusion desktop app plans. App subscriptions and developer API usage are separate; desktop purchases are completed in the app."]
+}

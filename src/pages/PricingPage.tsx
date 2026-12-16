@@ -58,7 +58,7 @@ const showcaseItems = [
     kind: "video",
     title: "Live conversation",
     label: "Real-time",
-    description: "Interprets two-way speech with sub-500ms latency and natural turn-taking.",
+    description: "Interprets two-way speech for live conversations.",
     src: "",
   },
   {
@@ -650,7 +650,7 @@ function MediaShowcase() {
         Multimodal product demos
       </h2>
       <p className="mt-1 text-xs text-neutral-500">
-        Review real-time benchmarks across speech, audio, image, and document localization.
+        Compare pricing and capabilities across speech, audio, image, and document localization.
       </p>
 
       <div className="mt-6 grid gap-6 md:grid-cols-2">
