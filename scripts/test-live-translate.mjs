@@ -11,11 +11,12 @@ test('standby, audio and video accrue separately, without rounding each transiti
     [true, 100000],
   ]) {
     const tick = meter(camera);
-    tick(0);
-    assert.equal(tick(60000, 'session.resumed').micros, 30000);
-    for (let i = 1; i < 60; i++) tick(60000 + i * 1000);
-    assert.equal(tick(120000, 'session.paused').micros, 30000 + rate);
-    assert.equal(tick(130000).micros, 35000 + rate);
+    assert.equal(tick(0).mode, camera ? 'video' : 'audio');
+    for (let i = 1; i < 60; i++) tick(i * 1000);
+    assert.equal(tick(60000, 'session.paused').micros, rate);
+    assert.equal(tick(120000, 'session.resumed').micros, rate + 30000);
+    assert.equal(tick(130000, 'session.paused').micros, Math.round(rate + 30000 + rate / 6));
+    assert.equal(tick(140000, 'session.input_transcript.delta').mode, camera ? 'video' : 'audio');
   }
 });
 test('voice wake and two-way interpreter are set by the gateway', () => {

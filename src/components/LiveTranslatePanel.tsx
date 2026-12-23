@@ -404,7 +404,7 @@ export function LiveTranslatePanel({
           try {
             await pc.setRemoteDescription({ type: 'answer', sdp: data.sdp });
             if (!closed && !stopping) {
-              setStatus((s) => (s === 'connecting' ? 'standby' : s));
+              setStatus((s) => (s === 'connecting' ? (data.mode || (hasVideo ? 'video' : 'audio')) : s));
             }
           } catch {
             fail('Could not connect to the live interpreter.');

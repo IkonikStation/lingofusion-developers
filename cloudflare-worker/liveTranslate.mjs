@@ -4,14 +4,22 @@ const provider = 'https://api.openai.com/v1/live/sessions';
 const model = 'LingoFusion Live Translate';
 const rates = { audio: 80000, video: 100000, standby: 30000 };
 
+const ACTIVE_EVENTS = new Set([
+  'session.resumed',
+  'session.input_transcript.delta',
+  'session.output_transcript.delta',
+  'session.output_audio.delta',
+]);
+
 export function meter(video) {
   const ms = { audio: 0, video: 0, standby: 0 };
+  const activeMode = video ? 'video' : 'audio';
   let since,
-    mode = 'standby';
+    mode = activeMode;
   return (now, event) => {
     if (since != null) ms[mode] += Math.max(0, now - since);
     since = now;
-    if (event === 'session.resumed') mode = video ? 'video' : 'audio';
+    if (ACTIVE_EVENTS.has(event)) mode = activeMode;
     if (event === 'session.paused') mode = 'standby';
     const micros = Math.round(Object.keys(ms).reduce((sum, k) => sum + ms[k] * rates[k], 0) / 60000);
     return {
@@ -174,15 +182,19 @@ export function liveTranslate(request, env, ctx, verifySession, providerFetch = 
       return;
     }
     tick = meter(video);
-    tick(Date.now());
+    let currentMode = tick(Date.now()).mode;
     side.addEventListener('message', ({ data }) => {
-      if (ended) return;
+      if (ended || typeof data !== 'string') return;
       try {
         const event = JSON.parse(data);
         if (event.type === 'session.closed') return stop();
         if (event.type === 'error') return stop('The live provider interrupted this session.');
-        if (['session.paused', 'session.resumed'].includes(event.type)) {
-          send({ type: 'mode', ...tick(Date.now(), event.type) });
+        if (event.type === 'session.paused' || ACTIVE_EVENTS.has(event.type)) {
+          const next = tick(Date.now(), event.type);
+          if (next.mode !== currentMode || event.type === 'session.paused' || event.type === 'session.resumed') {
+            currentMode = next.mode;
+            send({ type: 'mode', ...next });
+          }
         }
       } catch {
         stop('Invalid live session event.');
@@ -190,7 +202,7 @@ export function liveTranslate(request, env, ctx, verifySession, providerFetch = 
     });
     side.addEventListener('close', () => stop());
     side.addEventListener('error', () => stop('Live session disconnected.'));
-    send({ type: 'answer', sdp });
+    send({ type: 'answer', sdp, mode: currentMode });
   }
   socket.addEventListener('message', ({ data }) => {
     if (ended) return;
