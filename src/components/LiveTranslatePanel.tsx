@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRightLeft, Mic, Video, Square, AudioLines } from 'lucide-react';
+import { ArrowRightLeft, Mic, Video, Monitor, Volume2, Square, AudioLines } from 'lucide-react';
 import { getCurrentUser } from '../data/auth';
 import { DEFAULT_EDGE_GATEWAY_URL, recordBrowserTranscriptionUsage } from '../data/browserApi';
 import { playgroundLanguages } from '../data/playgroundLanguages';
@@ -26,7 +26,8 @@ export function LiveTranslatePanel({
 }) {
   const [from, setFrom] = useState('English'),
     [to, setTo] = useState('French');
-  const [video, setVideo] = useState(false);
+  const [videoSource, setVideoSource] = useState<'none' | 'camera' | 'screen'>('none');
+  const [desktopAudio, setDesktopAudio] = useState(false);
   const [status, setStatus] = useState<'idle' | 'connecting' | 'closing' | Mode>('idle');
   const [lines, setLines] = useState<{ input: boolean; text: string }[]>([]);
   const [error, setError] = useState(''),
@@ -37,6 +38,7 @@ export function LiveTranslatePanel({
   const transcript = useRef<HTMLDivElement>(null);
   const end = useRef<((dispose?: boolean) => void) | null>(null);
   const idle = status === 'idle';
+  const hasVideo = videoSource !== 'none';
   useEffect(() => {
     const leave = () => end.current?.(true);
     window.addEventListener('pagehide', leave);
@@ -62,7 +64,8 @@ export function LiveTranslatePanel({
     setDuration(0);
     setLines([]);
     setStatus('connecting');
-    let media: MediaStream | undefined, peer: RTCPeerConnection | undefined, ws: WebSocket | undefined;
+    const tracks: MediaStreamTrack[] = [];
+    let audioContext: AudioContext | undefined, peer: RTCPeerConnection | undefined, ws: WebSocket | undefined;
     let closed = false,
       stopping = false,
       received = false;
@@ -70,7 +73,14 @@ export function LiveTranslatePanel({
     const release = () => {
       clearInterval(ping);
       clearTimeout(timeout);
-      media?.getTracks().forEach((t) => t.stop());
+      tracks.forEach((t) => {
+        t.onended = null;
+        t.onmute = null;
+        t.stop();
+      });
+      tracks.length = 0;
+      audioContext?.close().catch(() => {});
+      audioContext = undefined;
       peer?.close();
       if (preview.current) preview.current.srcObject = null;
       if (output.current) output.current.srcObject = null;
@@ -113,22 +123,100 @@ export function LiveTranslatePanel({
       }
     };
     try {
-      media = await navigator.mediaDevices.getUserMedia({
+      let displayStream: MediaStream | undefined;
+      if (videoSource === 'screen' || desktopAudio) {
+        if (!navigator.mediaDevices?.getDisplayMedia) {
+          fail('Screen share and desktop audio are not supported in this browser.');
+          return;
+        }
+        const displayOptions: DisplayMediaStreamOptions & {
+          systemAudio?: string;
+          selfBrowserSurface?: string;
+        } = {
+          video:
+            videoSource === 'screen'
+              ? { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 15 } }
+              : true,
+          audio: desktopAudio
+            ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+            : false,
+          ...(desktopAudio ? { systemAudio: 'include' } : {}),
+          selfBrowserSurface: 'exclude',
+        };
+        displayStream = await navigator.mediaDevices.getDisplayMedia(displayOptions);
+        if (closed) {
+          displayStream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        if (videoSource !== 'screen') {
+          displayStream.getVideoTracks().forEach((t) => t.stop());
+        }
+        if (desktopAudio && !displayStream.getAudioTracks().length) {
+          displayStream.getTracks().forEach((t) => t.stop());
+          fail('No desktop audio was shared. Enable audio in the share prompt and try again.');
+          return;
+        }
+        if (videoSource === 'screen') {
+          const screenTrack = displayStream.getVideoTracks()[0];
+          if (screenTrack) {
+            tracks.push(screenTrack);
+            screenTrack.onended = () => fail('Screen sharing stopped.');
+          }
+        }
+        if (desktopAudio) {
+          const desktopTrack = displayStream.getAudioTracks()[0];
+          if (desktopTrack) {
+            tracks.push(desktopTrack);
+            desktopTrack.onended = () => fail('Desktop audio stopped.');
+          }
+        }
+      }
+      const userStream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true },
-        video: video ? { width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 20 } } : false,
+        video:
+          videoSource === 'camera'
+            ? { width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 20 } }
+            : false,
       });
       if (closed) {
-        media.getTracks().forEach((t) => t.stop());
+        userStream.getTracks().forEach((t) => t.stop());
         return;
       }
-      media.getTracks().forEach((t) => (t.onended = () => fail('Media device disconnected.')));
-      if (video && preview.current) {
-        preview.current.srcObject = media;
-        media.getVideoTracks()[0].onmute = () => fail('Camera paused. Restart when video is available.');
+      userStream.getTracks().forEach((t) => {
+        tracks.push(t);
+        t.onended = () => fail('Media device disconnected.');
+      });
+      const videoTrack =
+        videoSource === 'screen'
+          ? displayStream?.getVideoTracks()[0]
+          : videoSource === 'camera'
+            ? userStream.getVideoTracks()[0]
+            : undefined;
+      if (videoTrack && preview.current) {
+        preview.current.srcObject = new MediaStream([videoTrack]);
+        if (videoSource === 'camera') {
+          videoTrack.onmute = () => fail('Camera paused. Restart when video is available.');
+        }
+      }
+      const micTrack = userStream.getAudioTracks()[0];
+      const desktopTrack = desktopAudio ? displayStream?.getAudioTracks()[0] : undefined;
+      let outboundAudioTrack = micTrack;
+      let outboundAudioStream = userStream;
+      if (micTrack && desktopTrack) {
+        audioContext = new AudioContext();
+        if (audioContext.state === 'suspended') await audioContext.resume();
+        const destination = audioContext.createMediaStreamDestination();
+        audioContext.createMediaStreamSource(new MediaStream([micTrack])).connect(destination);
+        audioContext.createMediaStreamSource(new MediaStream([desktopTrack])).connect(destination);
+        outboundAudioTrack = destination.stream.getAudioTracks()[0];
+        outboundAudioStream = destination.stream;
+        if (outboundAudioTrack) tracks.push(outboundAudioTrack);
       }
       const pc = (peer = new RTCPeerConnection());
-      pc.addTrack(media.getAudioTracks()[0], media);
-      if (video) pc.addTransceiver(media.getVideoTracks()[0], { direction: 'sendonly', streams: [media] });
+      if (outboundAudioTrack) pc.addTrack(outboundAudioTrack, outboundAudioStream);
+      if (videoTrack) {
+        pc.addTransceiver(videoTrack, { direction: 'sendonly', streams: [new MediaStream([videoTrack])] });
+      }
       pc.ontrack = (e) => {
         if (e.track.kind !== 'audio' || !output.current || closed || stopping) return;
         output.current.srcObject = new MediaStream([e.track]);
@@ -212,8 +300,17 @@ export function LiveTranslatePanel({
           finish();
         }
       };
-    } catch {
-      fail('Check microphone and camera permissions and try again.');
+    } catch (err) {
+      const name = err instanceof DOMException ? err.name : '';
+      if (name === 'NotAllowedError') {
+        fail(
+          videoSource === 'screen' || desktopAudio
+            ? 'Share prompt or microphone permission was cancelled.'
+            : 'Check microphone and camera permissions and try again.',
+        );
+      } else {
+        fail('Check microphone, camera, and screen share permissions and try again.');
+      }
     }
   }
 
@@ -264,9 +361,9 @@ export function LiveTranslatePanel({
             muted
             autoPlay
             playsInline
-            className={video && !idle ? 'max-h-52 rounded-xl' : 'hidden'}
+            className={hasVideo && !idle ? 'max-h-52 rounded-xl' : 'hidden'}
           />
-          {(!video || idle) && <AudioLines size={42} strokeWidth={1.4} className="text-neutral-500" />}
+          {(!hasVideo || idle) && <AudioLines size={42} strokeWidth={1.4} className="text-neutral-500" />}
           <strong role="status" className="font-medium">
             {idle
               ? 'Ready to translate'
@@ -277,7 +374,9 @@ export function LiveTranslatePanel({
                   : labels[status]}
           </strong>
           <p className="text-center text-sm text-neutral-500 dark:text-neutral-400">
-            Speak to activate translation. After 10 quiet seconds, standby resumes.
+            {desktopAudio && idle
+              ? 'Speak or play desktop audio to activate translation. Enable audio in the browser share prompt.'
+              : 'Speak to activate translation. After 10 quiet seconds, standby resumes.'}
           </p>
         </div>
         {!!lines.length && (
@@ -298,13 +397,43 @@ export function LiveTranslatePanel({
         )}
         <div className="flex flex-wrap items-center justify-center gap-3 p-4">
           <button
-            aria-pressed={video}
+            aria-pressed={videoSource === 'camera'}
             disabled={!idle}
-            className={button + border}
-            onClick={() => setVideo(!video)}
+            className={
+              button +
+              border +
+              (videoSource === 'camera' ? ' bg-neutral-900/5 dark:bg-white/10' : '')
+            }
+            onClick={() => setVideoSource((v) => (v === 'camera' ? 'none' : 'camera'))}
           >
             <Video size={17} />
-            {video ? 'Camera on' : 'Camera off'}
+            {videoSource === 'camera' ? 'Camera on' : 'Camera off'}
+          </button>
+          <button
+            aria-pressed={videoSource === 'screen'}
+            disabled={!idle}
+            className={
+              button +
+              border +
+              (videoSource === 'screen' ? ' bg-neutral-900/5 dark:bg-white/10' : '')
+            }
+            onClick={() => setVideoSource((v) => (v === 'screen' ? 'none' : 'screen'))}
+          >
+            <Monitor size={17} />
+            {videoSource === 'screen' ? 'Screen on' : 'Screen off'}
+          </button>
+          <button
+            aria-pressed={desktopAudio}
+            disabled={!idle}
+            className={
+              button +
+              border +
+              (desktopAudio ? ' bg-neutral-900/5 dark:bg-white/10' : '')
+            }
+            onClick={() => setDesktopAudio((a) => !a)}
+          >
+            <Volume2 size={17} />
+            {desktopAudio ? 'Desktop audio on' : 'Desktop audio off'}
           </button>
           <button
             disabled={status === 'closing' || from === to}
