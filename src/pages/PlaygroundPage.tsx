@@ -183,7 +183,7 @@ function TranslationCost({ run }: { run: TranslationRun }) {
   const tokenCost = Math.max(0, run.costUsd - searchCost);
   return (
     <span dir="ltr" className="inline-flex flex-wrap justify-end gap-x-1">
-      {showSearch && <span className="whitespace-nowrap" data-testid="search-charge">Web Search Cost: ${searchCost.toFixed(2)} ·{" "}</span>}
+      {showSearch && <span className="whitespace-nowrap" data-testid="search-charge">Web Search Cost: $${searchCost.toFixed(4)} ·{" "}</span>}
       <span className="whitespace-nowrap">{run.streaming || run.aborted ? "Estimated Token Cost" : "Token Cost"}: ${formatCostBadge(tokenCost)}</span>
     </span>
   );

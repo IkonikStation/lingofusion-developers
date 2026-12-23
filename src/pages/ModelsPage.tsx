@@ -255,7 +255,7 @@ export function ModelsPage({
 
       <section className="models-section" aria-labelledby="search-pricing-heading">
         <div className="models-section-heading"><h2 id="search-pricing-heading">Web search</h2><span className="text-sm text-neutral-500">USD per call</span></div>
-        <dl className="models-search-pricing">{webSearchPricing.map(({ model, priceUsd }) => <div key={model}><dt>{model}</dt><dd>${priceUsd}</dd></div>)}</dl>
+        <dl className="models-search-pricing">{webSearchPricing.map(({ model, priceUsd }) => <div key={model}><dt>{model}</dt><dd>${priceUsd.toFixed(4)}</dd></div>)}</dl>
       </section>
       <section className="models-bottom"><h2>Start with a conversation.</h2><button type="button" className="models-primary" onClick={() => onOpenModel("Playground")}>Open Playground <ArrowRight size={16} /></button></section>
     </div>

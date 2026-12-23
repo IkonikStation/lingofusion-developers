@@ -45,7 +45,7 @@ export async function meteredText(request, env, auth, respond, quoteOnly = false
     billed_input_tokens: maximum.billed_input_tokens,
     promotion: prepared.promotion || null,
     notice: prepared.webSearch
-      ? 'The quote covers the initial reservation. Each successful search costs $0.01 plus translation tokens. Set max_cost_usd to limit additional holds.'
+      ? 'The quote covers the initial reservation. Each successful search costs $0.0045 plus translation tokens. Set max_cost_usd to limit additional holds.'
       : policy.conversationInputOnly
       ? 'Conversation input and generated output are billed. The system prompt and message framing are excluded.'
       : 'Total input is billed at the published input rate. Output includes reasoning. No additional service fee. Final token charges round up once to six decimal USD places.' });

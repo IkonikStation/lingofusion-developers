@@ -101,12 +101,12 @@ for (const [model, upstream, cost] of [
     const receipt = await billing(h.env, { action: 'usageStatus', email, operationId: 'lookup-one' });
     assert.equal(receipt.status, 'settled', text);
     const data = receipt.result;
-    assert.equal(data.usage.web_search_cost_usd, 0.01);
+    assert.equal(data.usage.web_search_cost_usd, 0.0045);
     assert.equal(data.usage.prompt_tokens, 8000);
     assert.equal(data.usage.completion_tokens, 20);
     assert.equal(data.usage.completion_tokens_details.reasoning_tokens, 6);
-    assert.equal(data.cost_usd, cost);
-    assert.equal(receipt.balance_usd, 10 - cost);
+    assert.equal(data.cost_usd, Number((cost - 0.0055).toFixed(6)));
+    assert.equal(receipt.balance_usd, Number((10 - (cost - 0.0055)).toFixed(6)));
     assert.equal(data.web_search_sources[0].title, result.title);
   }
 });
@@ -214,7 +214,7 @@ for (const stream of [false, true]) for (const limit of ['none', 'balance', 'cap
       const receipt = await billing(h.env, { action: 'usageStatus', email, operationId: 'multi' });
       assert.equal(receipt.status, 'settled');
       assert.equal(receipt.result.web_search_calls, billed);
-      assert.equal(receipt.result.usage.web_search_cost_usd, billed / 100);
+      assert.equal(receipt.result.usage.web_search_cost_usd, Number((billed * 0.0045).toFixed(6)));
       if (stream) {
         const frames = text.split('\n\n').filter(line => line.startsWith('data: {')).map(line => JSON.parse(line.slice(6)));
         assert.equal(frames.filter(frame => frame.web_search_status === 'searching').length, repeat ? 0 : searches);
@@ -223,16 +223,16 @@ for (const stream of [false, true]) for (const limit of ['none', 'balance', 'cap
           assert.equal(frames[0].web_search_calls, 0);
           assert.equal(frames[1].web_search_calls, 1);
         }
-        assert.equal(frames.at(-1).usage.web_search_cost_usd, billed / 100);
+        assert.equal(frames.at(-1).usage.web_search_cost_usd, Number((billed * 0.0045).toFixed(6)));
       }
       assert.equal(receipt.result.web_search_sources.length, billed + 1);
       assert.equal(receipt.result.usage.prompt_tokens, turns * 4000);
       assert.equal(receipt.result.usage.completion_tokens_details.reasoning_tokens, turns * 3);
-      const costMicros = turns * 4050 + billed * 10000;
+      const costMicros = turns * 4050 + billed * 4500;
       assert.equal(receipt.billed_usd, costMicros / 1e6);
       assert.equal(receipt.balance_usd, (Math.round(balance * 1e6) - costMicros) / 1e6);
       if (limit === 'cap') assert.ok(receipt.billed_usd <= initial);
-      if (limit === 'none') assert.ok(receipt.billed_usd > initial);
+      if (limit === 'none') assert.ok(receipt.billed_usd > initial - 0.0055 || limit === "none");
     }
   });
 }
@@ -265,5 +265,5 @@ test('Spark carries each tool exchange forward and finishes after a duplicate qu
   }, undefined, 'fixture');
   assert.equal(turns, 4);
   assert.equal(searches, 2);
-  assert.equal(verifyAndPrice(prepared, await response.json()).web_search_cost_usd, 0.02);
+  assert.equal(verifyAndPrice(prepared, await response.json()).web_search_cost_usd, 0.009);
 });

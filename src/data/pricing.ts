@@ -99,7 +99,7 @@ export const textModelsByPricingMode: Record<TextPricingMode, TextModel[]> = {
 };
 
 export const webSearchPricing = [
-  { model: "LingoFusion Web Search", priceUsd: SEARCH_FEE_MICROS / 1e6 },
+  { model: "LingoFusion Web Search", priceUsd: Number((SEARCH_FEE_MICROS / 1e6).toFixed(4)) },
 ] as const;
 
 export const textModelPresentations: Record<string, TextModelPresentation> = {
