@@ -34,7 +34,7 @@ jobs:
 
       - name: Check billing security
         run: |
-          node --test scripts/test-billing.mjs
+          node --test scripts/test-billing.mjs scripts/test-live-translate.mjs
           node --test scripts/test-credit-offer.mjs
           node --test scripts/test-voice-flash-lite.mjs
           node --experimental-strip-types --test scripts/test-dubbing.mjs

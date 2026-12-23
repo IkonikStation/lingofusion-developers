@@ -66,6 +66,42 @@ export class BillingLedger {
     }
     return JSON.parse(raw);
   }
+  // Keep at most one cent prepaid ahead of live media. On a dropped Worker,
+  // release only unused credit on the next wallet read or session start.
+  async translateUsage({email,operationId,begin,usage,sessionId,final}) {
+    const key = 'liveTranslate:'+email;
+    const previous = await this.state.storage.get(key);
+    const available = Math.round(await this.initial(email)*1e6);
+    if (begin) {
+      if (previous && !previous.final && previous.expires > Date.now())
+        return Response.json({funded:false,message:'End your other Live Translate session first.'});
+      const unlimited = await this.unlimited(email);
+      const hold = unlimited ? 0 : 10000;
+      const credit = available + (previous?.hold || 0);
+      if (credit < hold) return Response.json({funded:false,message:'Add at least $0.01 to start Live Translate.'});
+      const record = {operationId,unlimited,hold,paid:0,micros:0,expires:Date.now()+45000};
+      await this.write({[key]:record},unlimited?{}:{[email]:(credit-hold)/1e6});
+      return Response.json({funded:true});
+    }
+    if (!previous || previous.operationId!==operationId) throw Error('Unknown Live Translate session.');
+    if (previous.final) return Response.json(previous.receipt);
+    if (!Number.isSafeInteger(usage.micros) || usage.micros<previous.micros ||
+        usage.micros<0 || (usage.micros && !sessionId) ||
+        (previous.sessionId && previous.sessionId!==sessionId)) throw Error('Invalid Live Translate usage.');
+    const credit = available + previous.hold;
+    const debit = previous.unlimited ? 0 : Math.min(credit,usage.micros-previous.paid);
+    const paid = previous.paid+debit;
+    const hold = final || previous.unlimited ? 0 : Math.min(10000,credit-debit);
+    const balance = (credit-debit-hold)/1e6;
+    const receipt = {funded:previous.unlimited || hold>=7000,cost_usd:paid/1e6,balance_usd:balance,
+      duration_seconds:usage.duration_seconds,milliseconds:usage.milliseconds};
+    const record = {operationId,sessionId,unlimited:previous.unlimited,paid,hold,micros:usage.micros,
+      expires:Date.now()+45000,final,receipt};
+    const entries = {[key]:record};
+    if (final) entries['liveReceipt:'+email+':'+operationId]=record;
+    await this.write(entries,previous.unlimited?{}:{[email]:balance});
+    return Response.json(receipt);
+  }
   async fetch(request) {
     return this.state.blockConcurrencyWhile(async () => {
       try {
@@ -73,6 +109,7 @@ export class BillingLedger {
         const payload = await request.json();
         const { action, email, order, session, delta, operationId, gifts, hold, gift, fingerprint, maximumMicros, actualMicros, result, evidence, liveCheckpoint } = payload;
         const storage = this.state.storage;
+        if (action === 'liveTranslate') return await this.translateUsage(payload);
         if (action === 'challengeReview') return await reviewChallenge(this, payload);
         if (action === 'challengeReviewList') {
           const pending = (await storage.get('challengePending')) || [];
@@ -303,6 +340,11 @@ export class BillingLedger {
           return Response.json({ received: true });
         }
         if (action === 'balance') {
+          const live = await storage.get('liveTranslate:'+email);
+          if (live && !live.final && live.expires <= Date.now()) {
+            await this.translateUsage({email,operationId:live.operationId,sessionId:live.sessionId,final:true,
+              usage:{micros:live.micros || 0,duration_seconds:live.receipt?.duration_seconds || 0,milliseconds:live.receipt?.milliseconds}});
+          }
           const subscription = await storage.get(`subscription:${email}`) || null;
           if (subscription?.periodEnd && subscription.periodEnd * 1000 <= Date.now()) subscription.status = 'expired';
           return Response.json({ balance_usd: await this.initial(email), unlimited_balance: await this.unlimited(email), subscription });

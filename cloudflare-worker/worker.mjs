@@ -1,3 +1,4 @@
+import { liveTranslate } from './liveTranslate.mjs';
 import { readCreditOffer, creditOfferActive } from '../shared/creditOffer.mjs';
 import { challengeConfig } from './challenge.mjs';
 import { IMAGE_TRANSLATION_MODEL } from "../shared/imageTranslation.mjs";
@@ -356,6 +357,10 @@ export default {
         return jsonResponse({ error: "unavailable", message: "Automatic top-up and simulated balance changes are unavailable. Please add funds manually." }, 503, requestOrigin);
       }
 
+      if (request.method === 'GET' && path === '/api/playground/live-translate') {
+        if (!isAllowedOrigin) return jsonResponse({error:'origin_not_allowed'},403,requestOrigin);
+        return liveTranslate(request,env,context,verifySession);
+      }
       if (request.method === 'GET' && path === '/api/transcription/socket') {
         if (requestOrigin && !ALLOWED_ORIGINS.includes(requestOrigin)) return jsonResponse({error:'origin_not_allowed'},403,requestOrigin);
         return await connectLiveTranscription(request,env,(data,status=200)=>jsonResponse(data,status,requestOrigin),context);

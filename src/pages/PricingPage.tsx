@@ -430,6 +430,12 @@ export function PricingPage({
           />
         </div>
 
+        <section id="live-translate" className="space-y-3">
+          <h2 className="text-xl font-semibold">LingoFusion Live Translate</h2>
+          <p className="text-sm">Active audio $0.08/min · Active video $0.10/min · Standby $0.03/min</p>
+          <p className="text-sm text-neutral-500">Time is prorated. Speak to resume after 10 seconds of inactivity.</p>
+        </section>
+
         {/* Transcription Models */}
         <div id="transcription-models">
           <SectionCalculator

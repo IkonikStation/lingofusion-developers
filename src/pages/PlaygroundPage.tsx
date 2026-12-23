@@ -1,3 +1,4 @@
+import { LiveTranslatePanel } from "../components/LiveTranslatePanel";
 import { MusicPlayer } from "../components/MusicPlayer";
 import { completedMusicUrl, streamingMusicUrl } from "../../shared/musicPlayback.mjs";
 import { ChallengeLauncher } from '../components/Challenge';
@@ -392,10 +393,11 @@ export function PlaygroundPage({
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Playground modality: text translation vs in-image translation vs voice synthesis vs music generation vs dubbing
-  const [mode, setMode] = useState<"text" | "image" | "voice" | "music" | "dubbing" | "transcription" | "ask" | "decisions">(() => {
+  const [mode, setMode] = useState<"text" | "image" | "voice" | "music" | "dubbing" | "live-translate" | "transcription" | "ask" | "decisions">(() => {
     const q = pageQuery().get("mode");
     if (q === "decisions" || requestedModel === "LingoFusion Decisions" || requestedModel?.toLowerCase() === "lingofusion-decisions") return "decisions";
     if (q === "ask" || requestedModel === "Ask LingoFusion") return "ask";
+    if (q === "live-translate" || requestedModel === "LingoFusion Live Translate") return "live-translate";
     if (q === "transcription" || requestedModel?.includes("Transcribe")) return "transcription";
     if (q === "dubbing" || q === "dub") return "dubbing";
     if (q === "music") return "music";
@@ -428,6 +430,7 @@ export function PlaygroundPage({
     { id: "voice" as const, label: "Voice", icon: Volume2 },
     { id: "music" as const, label: "Music", icon: Music },
     { id: "dubbing" as const, label: "Dubbing", icon: Clapperboard },
+    { id: "live-translate" as const, label: "Live Translate", icon: Activity },
     { id: "transcription" as const, label: "Transcription", icon: Mic },
   ];
 
@@ -2040,7 +2043,7 @@ export function PlaygroundPage({
               <ChallengeLauncher onSignIn={onOpenAuth} className="playground-mobile-challenge" testId="playground-title-challenge" />
             </div>
             <p className="mt-2 max-w-xl text-sm leading-6 text-neutral-500 dark:text-neutral-400">
-              {mode === "ask" ? "Ask questions, get explanations, and continue the conversation." : mode === "transcription" ? "Upload a recording or transcribe live audio into text." : mode === "image"
+              {mode === "live-translate" ? "Speak in either language and hear the translation in real time." : mode === "ask" ? "Ask questions, get explanations, and continue the conversation." : mode === "transcription" ? "Upload a recording or transcribe live audio into text." : mode === "image"
                 ? "Upload an image or paste a URL, then translate the text inside it."
                 : mode === "voice"
                   ? "Select a voice model, enter text, and generate speech."
@@ -2635,7 +2638,7 @@ export function PlaygroundPage({
       </nav>
 
       {/* Workspace: configuration above the input and output. */}
-      {mode === "ask" ? <AskLingoFusionPanel key={activeUserId} onBalance={updateBalance} onSignIn={onOpenAuth} /> : mode === "decisions" ? <DecisionsPanel key={activeUserId} onBalance={updateBalance} onSignIn={onOpenAuth} /> : mode === "transcription" ? <TranscriptionPanel key={activeUserId} initialModel={requestedModel ?? undefined} onBalance={updateBalance} onSignIn={onOpenAuth} /> : (
+      {mode === "live-translate" ? <LiveTranslatePanel key={activeUserId} onBalance={updateBalance} onSignIn={onOpenAuth} /> : mode === "ask" ? <AskLingoFusionPanel key={activeUserId} onBalance={updateBalance} onSignIn={onOpenAuth} /> : mode === "decisions" ? <DecisionsPanel key={activeUserId} onBalance={updateBalance} onSignIn={onOpenAuth} /> : mode === "transcription" ? <TranscriptionPanel key={activeUserId} initialModel={requestedModel ?? undefined} onBalance={updateBalance} onSignIn={onOpenAuth} /> : (
       <div className="playground-workspace mt-5 rounded-2xl border border-neutral-200/90 bg-white dark:border-white/10 dark:bg-neutral-900/70">
         {/* Control Bar: Language Pair → Modality & Model → Options & Run */}
         <div className="playground-toolbar rounded-t-2xl border-b border-neutral-200/80 p-4 dark:border-white/10 sm:p-5">
