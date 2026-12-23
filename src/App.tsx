@@ -479,6 +479,7 @@ export default function App() {
                         ["product-demos", "Product Demos"],
                         ["text-models", t("textModels")],
                         ["tts-models", t("ttsModels")],
+                        ["live-translate", "Live Translate"],
                         ["transcription-models", t("transcriptionModels")],
                         ["dubbing-models", t("dubbingModels")],
                         ["image-translation", t("imageTranslation")],

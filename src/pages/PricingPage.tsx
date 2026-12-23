@@ -258,6 +258,7 @@ export function PricingPage({
             {[
               ["#text-models", "Text models"],
               ["#tts-models", "Text to speech"],
+              ["#live-translate", "Live Translate"],
               ["#transcription-models", "Transcription"],
               ["#dubbing-models", "Dubbing"],
               ["#image-translation", "Images"],
@@ -430,10 +431,15 @@ export function PricingPage({
           />
         </div>
 
-        <section id="live-translate" className="space-y-3">
+        <section id="live-translate" className="scroll-mt-24 space-y-3">
           <h2 className="text-xl font-semibold">LingoFusion Live Translate</h2>
           <p className="text-sm">Active audio $0.08/min · Active video $0.10/min · Standby $0.03/min</p>
-          <p className="text-sm text-neutral-500">Time is prorated. Speak to resume after 10 seconds of inactivity.</p>
+          <p className="text-sm leading-6 text-neutral-600 dark:text-neutral-400">
+            You pay for the time spent in each mode. After 10 seconds of inactivity, standby pricing applies until you speak again.
+          </p>
+          <p className="text-sm leading-6 text-neutral-600 dark:text-neutral-400">
+            During a session, we temporarily reserve up to $0.01 of your balance. This adds no extra fee. Any unused credit returns to your balance when you stop.
+          </p>
         </section>
 
         {/* Transcription Models */}
