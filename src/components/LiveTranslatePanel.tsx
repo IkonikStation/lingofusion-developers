@@ -321,9 +321,6 @@ export function LiveTranslatePanel({
           </span>
         ))}
       </div>
-      <p className="mt-2 text-center text-xs text-neutral-500 dark:text-neutral-400">
-        Prorated by time. Up to $0.01 is reserved during use. Unused credit returns when you stop.
-      </p>
     </section>
   );
 }
