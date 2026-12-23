@@ -36,6 +36,7 @@ export function sessionOffer({ from, to, sdp }) {
   return {
     session: {
       model: 'gpt-live-1.2',
+      speech_eagerness: 'high',
       delegation: { type: 'client' },
       wake_policy: { type: 'speech' },
       idle_timeout_s: 10,
