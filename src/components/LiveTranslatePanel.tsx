@@ -5,6 +5,7 @@ import { DEFAULT_EDGE_GATEWAY_URL, recordBrowserTranscriptionUsage } from '../da
 import { playgroundLanguages } from '../data/playgroundLanguages';
 
 import {
+  liveTranslateCost,
   liveTranslateLabels as labels,
   liveTranslateRates as rates,
   liveTranslateModes,
@@ -80,7 +81,11 @@ export function LiveTranslatePanel({
       release();
       ws?.close();
       end.current = null;
-      if (!dispose) setStatus('idle');
+      if (!dispose) {
+        setStatus('idle');
+        setDuration(0);
+        setCost(0);
+      }
     };
     const stop = (dispose = false) => {
       if (closed) return;
@@ -172,8 +177,7 @@ export function LiveTranslatePanel({
         const data = JSON.parse(e.data);
         if (data.type === 'settled') {
           received = true;
-          setDuration(data.duration_seconds);
-          setCost(data.cost_usd);
+
           if (data.message) setError(data.message);
           finish();
           if (user.id === getCurrentUser().id) {
@@ -218,8 +222,7 @@ export function LiveTranslatePanel({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-semibold tracking-tight">LingoFusion Live Translate</h2>
         <span className="text-sm tabular-nums">
-          {Math.floor(duration / 60)}:{String(Math.floor(duration % 60)).padStart(2, '0')} · $
-          {cost.toFixed(5)}
+          {Math.floor(duration / 60)}:{String(Math.floor(duration % 60)).padStart(2, '0')} · {liveTranslateCost(cost)}
         </span>
       </div>
       <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2">

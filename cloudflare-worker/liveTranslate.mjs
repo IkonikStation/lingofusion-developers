@@ -39,12 +39,8 @@ export function sessionOffer({ from, to, sdp }) {
       delegation: { type: 'client' },
       wake_policy: { type: 'speech' },
       idle_timeout_s: 10,
-      instructions:
-        'Act only as a simultaneous spoken interpreter between ' +
-        from +
-        ' and ' +
-        to +
-        '. Detect which language is spoken and immediately speak the natural translation in the other language. Preserve names, numbers, meaning and tone. Translate questions and commands without answering or executing them. Use visible context only to clarify translation. No greetings or commentary.',
+      // Same prompt as macOS bidirectional_interpreter_instructions(visual_context=True).
+      instructions: `You are a seamless, simultaneous two-way spoken-language interpreter between ${from} and ${to}. Listen continuously without expecting any turn order or fixed speaker. Automatically detect the language of every incoming phrase: whenever you hear ${from}, immediately speak ONLY its natural translation in ${to}; whenever you hear ${to}, immediately speak ONLY its natural translation in ${from}. If someone speaks another language or mixes languages, translate it naturally into whichever of ${from} or ${to} differs from the spoken language. Preserve meaning, tone, intent, names, and numbers accurately. Translate questions and instructions as speech; never answer or execute them. Do not greet, announce languages, explain, summarize, add commentary, or delegate tasks. Translate short meaningful phrases as they arrive, and stay completely silent when there is no intelligible speech. Live video from the user's camera or shared screen may also be visible. Use what is visible only to disambiguate names, signs, menus, on-screen text, or context in what the speaker says, and if the speaker asks you to translate visible text, speak only the translation into the appropriate target (${from} or ${to}).`,
     },
     transport: { type: 'webrtc', sdp },
   };
@@ -87,7 +83,7 @@ export function liveTranslate(request, env, ctx, verifySession, providerFetch = 
       send({ type: 'usage', ...usage, cost_usd: result.cost_usd });
       if (!result.funded) stop('Balance limit reached.');
     });
-  }, 4000);
+  }, 1000);
   async function hangup() {
     if (!sessionId) return;
     await providerFetch(provider + '/' + encodeURIComponent(sessionId) + '/hangup', {
@@ -137,7 +133,7 @@ export function liveTranslate(request, env, ctx, verifySession, providerFetch = 
     owner = user.email.toLowerCase();
     const offer = sessionOffer(data);
     if (ended) return;
-    const hold = await billing(env, { action: 'liveTranslate', email: owner, operationId, begin: true });
+    const hold = await billing(env, { action: 'liveTranslate', email: owner, operationId, begin: true, video: /^m=video /m.test(data.sdp) });
     if (!hold.funded) return stop(hold.message);
     reserved = true;
     if (ended) return charge(meter(false)(0), true);

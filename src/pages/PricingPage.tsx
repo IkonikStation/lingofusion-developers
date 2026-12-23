@@ -34,7 +34,7 @@ import {
   SectionCalculator,
   SelectField,
 } from "../components/shared/FormFields";
-import { liveTranslateLabels, liveTranslateModes, liveTranslateRates } from "../data/liveTranslatePricing";
+import { liveTranslateCost, liveTranslateLabels, liveTranslateModes, liveTranslateRates } from "../data/liveTranslatePricing";
 import { minuteNotationToMinutes } from "../lib/utils";
 
 const billingNotes = [
@@ -113,7 +113,7 @@ export function PricingPage({
   const characterTtsModels = ttsModels.filter((model) => model.pricingUnit === "per_1k_characters");
   const [selectedTtsModel, setSelectedTtsModel] = useState(characterTtsModels[0]?.model ?? "");
   const [ttsCharacters, setTtsCharacters] = useState(1000);
-  const [liveMinutes, setLiveMinutes] = useState({ audio: 1, video: 0, standby: 0 });
+  const [liveMinutes, setLiveMinutes] = useState({ audio: 0, video: 0, standby: 0 });
   const liveEstimate = liveTranslateModes.reduce(
     (total, mode) => total + minuteNotationToMinutes(liveMinutes[mode]) * liveTranslateRates[mode],
     0,
@@ -441,7 +441,7 @@ export function PricingPage({
           <SectionCalculator
             title="Live Translate calculator"
             estimateLabel="Estimate"
-            estimate={displayCurrency(Math.round(liveEstimate * 1e6) / 1e6, true)}
+            estimate={liveTranslateCost(liveEstimate)}
           >
             {liveTranslateModes.map((mode) => (
               <NumberField
@@ -467,7 +467,7 @@ export function PricingPage({
               price: displayPrice(liveTranslateRates[mode], "per_minute"),
             }))}
             labels={{ ...pricingLabels, model: "Mode" }}
-            headerNote="After 10 seconds of inactivity, standby pricing applies until you speak again."
+            headerNote="Billed per second. After 10 seconds of inactivity, standby pricing applies until you speak again."
           />
         </div>
 

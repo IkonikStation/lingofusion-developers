@@ -68,7 +68,7 @@ export class BillingLedger {
   }
   // Keep at most one cent prepaid ahead of live media. On a dropped Worker,
   // release only unused credit on the next wallet read or session start.
-  async translateUsage({email,operationId,begin,usage,sessionId,final}) {
+  async translateUsage({email,operationId,begin,video,usage,sessionId,final}) {
     const key = 'liveTranslate:'+email;
     const previous = await this.state.storage.get(key);
     const available = Math.round(await this.initial(email)*1e6);
@@ -76,10 +76,11 @@ export class BillingLedger {
       if (previous && !previous.final && previous.expires > Date.now())
         return Response.json({funded:false,message:'End your other Live Translate session first.'});
       const unlimited = await this.unlimited(email);
-      const hold = unlimited ? 0 : 10000;
       const credit = available + (previous?.hold || 0);
-      if (credit < hold) return Response.json({funded:false,message:'Add at least $0.01 to start Live Translate.'});
-      const record = {operationId,unlimited,hold,paid:0,micros:0,expires:Date.now()+45000};
+      const second = Math.ceil((video ? 100000 : 80000) / 60);
+      if (!unlimited && credit < second) return Response.json({funded:false,message:'Add funds to start Live Translate.'});
+      const hold = unlimited ? 0 : Math.min(credit,10000);
+      const record = {operationId,unlimited,second,hold,paid:0,micros:0,expires:Date.now()+45000};
       await this.write({[key]:record},unlimited?{}:{[email]:(credit-hold)/1e6});
       return Response.json({funded:true});
     }
@@ -91,15 +92,20 @@ export class BillingLedger {
     const credit = available + previous.hold;
     const debit = previous.unlimited ? 0 : Math.min(credit,usage.micros-previous.paid);
     const paid = previous.paid+debit;
-    const hold = final || previous.unlimited ? 0 : Math.min(10000,credit-debit);
+    // Consume the existing hold before replenishing it. Avoid a KV write every second.
+    const second = previous.second || 1667;
+    const remaining = previous.hold - debit;
+    const hold = final || previous.unlimited ? 0 :
+      remaining >= second ? remaining : Math.min(10000,credit-debit);
     const balance = (credit-debit-hold)/1e6;
-    const receipt = {funded:previous.unlimited || hold>=7000,cost_usd:paid/1e6,balance_usd:balance,
+    const receipt = {funded:previous.unlimited || hold>=second,cost_usd:paid/1e6,balance_usd:balance,
       duration_seconds:usage.duration_seconds,milliseconds:usage.milliseconds};
-    const record = {operationId,sessionId,unlimited:previous.unlimited,paid,hold,micros:usage.micros,
+    const record = {operationId,sessionId,second,unlimited:previous.unlimited,paid,hold,micros:usage.micros,
       expires:Date.now()+45000,final,receipt};
     const entries = {[key]:record};
     if (final) entries['liveReceipt:'+email+':'+operationId]=record;
-    await this.write(entries,previous.unlimited?{}:{[email]:balance});
+    if (!final && credit-debit-hold === available) await this.state.storage.put(key,record);
+    else await this.write(entries,previous.unlimited?{}:{[email]:balance});
     return Response.json(receipt);
   }
   async fetch(request) {
