@@ -34,6 +34,7 @@ import {
   SectionCalculator,
   SelectField,
 } from "../components/shared/FormFields";
+import { liveTranslateLabels, liveTranslateModes, liveTranslateRates } from "../data/liveTranslatePricing";
 import { minuteNotationToMinutes } from "../lib/utils";
 
 const billingNotes = [
@@ -112,6 +113,11 @@ export function PricingPage({
   const characterTtsModels = ttsModels.filter((model) => model.pricingUnit === "per_1k_characters");
   const [selectedTtsModel, setSelectedTtsModel] = useState(characterTtsModels[0]?.model ?? "");
   const [ttsCharacters, setTtsCharacters] = useState(1000);
+  const [liveMinutes, setLiveMinutes] = useState({ audio: 1, video: 0, standby: 0 });
+  const liveEstimate = liveTranslateModes.reduce(
+    (total, mode) => total + minuteNotationToMinutes(liveMinutes[mode]) * liveTranslateRates[mode],
+    0,
+  );
   const [selectedTranscriptionModel, setSelectedTranscriptionModel] = useState(transcriptionModels[0].model);
   const [transcriptionMinutes, setTranscriptionMinutes] = useState(1);
   const [selectedDubbingModel, setSelectedDubbingModel] = useState(dubbingModels[0].model);
@@ -431,16 +437,39 @@ export function PricingPage({
           />
         </div>
 
-        <section id="live-translate" className="scroll-mt-24 space-y-3">
-          <h2 className="text-xl font-semibold">LingoFusion Live Translate</h2>
-          <p className="text-sm">Active audio $0.08/min · Active video $0.10/min · Standby $0.03/min</p>
-          <p className="text-sm leading-6 text-neutral-600 dark:text-neutral-400">
-            You pay for the time spent in each mode. After 10 seconds of inactivity, standby pricing applies until you speak again.
-          </p>
-          <p className="text-sm leading-6 text-neutral-600 dark:text-neutral-400">
-            During a session, we temporarily reserve up to $0.01 of your balance. This adds no extra fee. Any unused credit returns to your balance when you stop.
-          </p>
-        </section>
+        <div id="live-translate" className="scroll-mt-24">
+          <SectionCalculator
+            title="Live Translate calculator"
+            estimateLabel="Estimate"
+            estimate={displayCurrency(Math.round(liveEstimate * 1e6) / 1e6, true)}
+          >
+            {liveTranslateModes.map((mode) => (
+              <NumberField
+                key={mode}
+                label={`${liveTranslateLabels[mode]} (mm.ss)`}
+                min={0}
+                max={Infinity}
+                step={0.01}
+                value={liveMinutes[mode]}
+                onChange={(value) => setLiveMinutes((prev) => ({ ...prev, [mode]: value }))}
+                minuteNotation
+              />
+            ))}
+            <p className="col-span-full text-xs text-neutral-500">{t("minuteHelp").replace(/`/g, "")}</p>
+          </SectionCalculator>
+
+          <PricingCard
+            title="LingoFusion Live Translate"
+            unit={t("pricesPerMinute")}
+            kind="simple"
+            rows={liveTranslateModes.map((mode) => ({
+              model: liveTranslateLabels[mode],
+              price: displayPrice(liveTranslateRates[mode], "per_minute"),
+            }))}
+            labels={{ ...pricingLabels, model: "Mode" }}
+            headerNote="After 10 seconds of inactivity, standby pricing applies until you speak again."
+          />
+        </div>
 
         {/* Transcription Models */}
         <div id="transcription-models">

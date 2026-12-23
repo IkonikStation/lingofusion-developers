@@ -4,9 +4,13 @@ import { getCurrentUser } from '../data/auth';
 import { DEFAULT_EDGE_GATEWAY_URL, recordBrowserTranscriptionUsage } from '../data/browserApi';
 import { playgroundLanguages } from '../data/playgroundLanguages';
 
-type Mode = 'standby' | 'audio' | 'video';
-const rates = { audio: '$0.08', video: '$0.10', standby: '$0.03' };
-const labels = { audio: 'Active audio', video: 'Active video', standby: 'Standby' };
+import {
+  liveTranslateLabels as labels,
+  liveTranslateRates as rates,
+  liveTranslateModes,
+  type LiveTranslateMode as Mode,
+} from '../data/liveTranslatePricing';
+
 const button =
   'inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-medium disabled:opacity-50';
 const border = ' border border-neutral-200 dark:border-white/15';
@@ -315,9 +319,9 @@ export function LiveTranslatePanel({
         </p>
       )}
       <div className="mt-4 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm">
-        {(Object.keys(rates) as Mode[]).map((m) => (
+        {liveTranslateModes.map((m) => (
           <span key={m} className={m === status ? 'font-semibold' : 'text-neutral-500 dark:text-neutral-400'}>
-            {labels[m]} {rates[m]}/min
+            {labels[m]} ${rates[m].toFixed(2)}/min
           </span>
         ))}
       </div>
