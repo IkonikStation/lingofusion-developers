@@ -98,7 +98,8 @@ export class BillingLedger {
     const hold = final || previous.unlimited ? 0 :
       remaining >= second ? remaining : Math.min(10000,credit-debit);
     const balance = (credit-debit-hold)/1e6;
-    const receipt = {funded:previous.unlimited || hold>=second,cost_usd:paid/1e6,balance_usd:balance,
+    const receipt = {funded:previous.unlimited || hold>=second,
+      cost_usd:(previous.unlimited ? usage.micros : paid)/1e6,billed_usd:paid/1e6,balance_usd:balance,
       duration_seconds:usage.duration_seconds,milliseconds:usage.milliseconds};
     const record = {operationId,sessionId,second,unlimited:previous.unlimited,paid,hold,micros:usage.micros,
       expires:Date.now()+45000,final,receipt};

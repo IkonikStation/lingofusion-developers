@@ -152,10 +152,18 @@ export function liveTranslate(request, env, ctx, verifySession, providerFetch = 
       video = /^m=video /m.test(data.sdp);
     if (!sessionId || !/^m=audio [1-9]/m.test(sdp) || (video && !/^m=video [1-9]/m.test(sdp)))
       return stop('Media negotiation failed. Try audio only.');
-    const attach = await providerFetch(provider + '/' + encodeURIComponent(sessionId) + '/attach', {
-      headers: { ...headers, Upgrade: 'websocket' },
-      signal: AbortSignal.timeout(8000),
-    });
+    // Abort only the WebSocket upgrade handshake; AbortSignal.timeout() stays live and kills the socket after 8s.
+    const attachAbort = new AbortController();
+    const attachTimer = setTimeout(() => attachAbort.abort(), 8000);
+    let attach;
+    try {
+      attach = await providerFetch(provider + '/' + encodeURIComponent(sessionId) + '/attach', {
+        headers: { ...headers, Upgrade: 'websocket' },
+        signal: attachAbort.signal,
+      });
+    } finally {
+      clearTimeout(attachTimer);
+    }
     side = attach.webSocket;
     if (!side) return stop('Unable to verify live session usage.');
     side.accept();
