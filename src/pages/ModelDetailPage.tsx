@@ -1,22 +1,15 @@
 import {
-  Activity,
   ArrowLeft,
-  BadgeDollarSign,
   BrainCircuit,
   CheckCircle2,
-  Clock3,
   Copy,
-  FileText,
   Gauge,
   Globe2,
   Layers3,
-  Sparkles,
-  Type,
   Zap,
 } from "lucide-react";
 import { useState } from "react";
 import { formatCurrencyAmount } from "../data/currency";
-import { nativeLocalModels } from "../data/nativeLocal";
 import { modelPriceTone } from "../data/priceTone";
 import {
   AUTO_TRANSLATION_BILLING,
@@ -211,7 +204,6 @@ export function ModelDetailPage({
   const apiModelId = isAutoModel ? AUTO_TRANSLATION_ID : modelSlug(modelName);
   const isLocalModel = Boolean(defaultModel?.local);
   const hasBatchPricing = Boolean(batchModel);
-  const localModel = isLocalModel ? nativeLocalModels[modelName as keyof typeof nativeLocalModels] : null;
   const ultrafastModel = getEffectiveTextModels("ultrafast").find((model) => model.model === modelName);
   const activePrice: EffectiveTextModel | undefined =
     pricingMode === "fast" && fastModel
@@ -629,79 +621,5 @@ export function ModelDetailPage({
         </div>
       </section>
     </div>
-  );
-}
-
-export function ModelComparisonCard({
-  model,
-  pricingMode,
-}: {
-  model: EffectiveTextModel;
-  pricingMode: TextPricingMode;
-}) {
-  const price = (value: number) => formatCurrencyAmount(value, "USD", 1, true);
-  void pricingMode;
-
-  return (
-    <article
-      className={`comparison-card-motion rounded-2xl border p-6 transition-all ${
-        model.recommended
-          ? "border-neutral-900 bg-neutral-50/80 shadow-md dark:border-white/30 dark:bg-white/[0.05]"
-          : "border-neutral-200/90 bg-white shadow-xs dark:border-white/[0.08] dark:bg-neutral-900/60"
-      }`}
-    >
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-lg font-bold text-neutral-950 dark:text-neutral-50">{model.model}</h3>
-            {model.promotion && <DiscountBadge promotion={model.promotion} compact />}
-          </div>
-          <p className="mt-1.5 text-xs leading-5 text-neutral-600 dark:text-neutral-400">
-            {model.model in textModelPresentations
-              ? textModelPresentations[model.model]?.capability
-              : "A LingoFusion API model for translation and language workflows."}
-          </p>
-        </div>
-        {model.recommended && (
-          <span className="rounded-full bg-neutral-950 px-2.5 py-0.5 text-[10px] font-semibold text-white dark:bg-white dark:text-neutral-950">
-            Recommended
-          </span>
-        )}
-      </div>
-
-      <dl className="mt-5 grid gap-3 border-t border-neutral-200/80 pt-5 text-xs dark:border-white/[0.08] sm:grid-cols-2">
-        {model.local ? (
-          <div className="sm:col-span-2">
-            <dt className="text-neutral-500">Local Hardware Execution</dt>
-            <dd className="mt-1 font-semibold text-emerald-700 dark:text-emerald-300">
-              Free · Zero API charges, tokens or cloud quota consumed.
-            </dd>
-          </div>
-        ) : (
-          <>
-            <div>
-              <dt className="text-neutral-500">Input per 1M</dt>
-              <dd className="mt-0.5 font-sans tabular-nums text-base font-bold text-neutral-950 dark:text-neutral-50">
-                <PromoPriceValue
-                  price={price(model.inputUsd)}
-                  originalPrice={price(model.originalInputUsd)}
-                  discounted={Boolean(model.promotion && model.promotion.inputDiscountPercent > 0)}
-                />
-              </dd>
-            </div>
-            <div>
-              <dt className="text-neutral-500">Output per 1M</dt>
-              <dd className="mt-0.5 font-sans tabular-nums text-base font-bold text-neutral-950 dark:text-neutral-50">
-                <PromoPriceValue
-                  price={price(model.outputUsd)}
-                  originalPrice={price(model.originalOutputUsd)}
-                  discounted={Boolean(model.promotion && model.promotion.outputDiscountPercent > 0)}
-                />
-              </dd>
-            </div>
-          </>
-        )}
-      </dl>
-    </article>
   );
 }

@@ -183,11 +183,3 @@ export function dubbingMinutesToSlider(minutes: number): number {
     return 80 + ((m - 6000) / 54000) * 20;
   }
 }
-
-/**
- * Clamp helper for direct user inputs
- */
-export function clampResource(val: number, min: number, max: number): number {
-  if (isNaN(val)) return min;
-  return Math.max(min, Math.min(max, val));
-}

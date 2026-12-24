@@ -110,17 +110,6 @@ export function NumberField({
   );
 }
 
-export function ReadOnlyField({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0 text-xs font-medium text-neutral-600 dark:text-neutral-400">
-      <span className="mb-1 block text-neutral-500">{label}</span>
-      <div className="flex h-9 items-center truncate rounded-md border border-neutral-200 bg-neutral-100 px-3 text-xs font-medium text-neutral-800 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300">
-        {value}
-      </div>
-    </div>
-  );
-}
-
 export function RatingMarks({ value, icon: Icon = Zap }: { value: number; icon?: typeof Zap }) {
   return (
     <span className="flex items-center justify-center gap-1" aria-label={`${value} out of 4`}>

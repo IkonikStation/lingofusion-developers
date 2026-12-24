@@ -1,5 +1,4 @@
 import {
-  Apple,
   BarChart3,
   ChevronDown,
   ExternalLink,

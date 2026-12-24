@@ -13,7 +13,6 @@ import {
   AlertCircle,
   ArrowRightLeft,
   Check,
-  ChevronDown,
   Clapperboard,
   ClipboardCopy,
   Coins,
@@ -460,7 +459,7 @@ export function PlaygroundPage({
     fileName: string;
   } | null>(null);
   const [selectedMusicModel, setSelectedMusicModel] = useState<string>("LingoFusion Music");
-  const [musicDurationSeconds, setMusicDurationSeconds] = useState<number>(30);
+  const musicDurationSeconds = 30;
   const [musicLyrics, setMusicLyrics] = useState<string>("");
   const [musicInstrumental, setMusicInstrumental] = useState<boolean>(false);
   const [finishedSong, setFinishedSong] = useState<{ url: string; taskId: string } | null>(null);

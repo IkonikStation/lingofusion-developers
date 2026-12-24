@@ -11,10 +11,6 @@ export const currencies: CurrencyOption[] = [
   { code: "USD", flag: "🇺🇸", name: "United States Dollar", locale: "en-US" },
 ];
 
-export const defaultCurrencyRates: Record<CurrencyCode, number> = {
-  USD: 1,
-};
-
 export function getCurrency(code: CurrencyCode) {
   return currencies.find((currency) => currency.code === code) ?? currencies[0];
 }

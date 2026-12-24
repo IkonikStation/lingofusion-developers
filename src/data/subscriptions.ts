@@ -2,11 +2,6 @@ export type ProVariantKey = "350k" | "750k";
 export type UltraVariantKey = "x1" | "x2";
 export type BillingInterval = "monthly" | "yearly";
 
-export const billingIntervals = {
-  monthly: { label: "Monthly", months: 1, suffix: "/month" },
-  yearly: { label: "Yearly", months: 12, suffix: "/year" },
-} as const satisfies Record<BillingInterval, { label: string; months: number; suffix: string }>;
-
 export function priceForBillingInterval(monthlyPrice: number, yearlyPrice: number, interval: BillingInterval) {
   return interval === "yearly" ? yearlyPrice : monthlyPrice;
 }
@@ -234,11 +229,6 @@ export const subscriptionPlans = {
   },
 } as const;
 
-export const advancedTtsAdditionalPrice = {
-  usd: 0.25,
-  characters: 1_000,
-} as const;
-
 export const enterpriseConfiguration = {
   minimumSeats: 1_000,
   maximumSeats: 1_000_000,
@@ -264,17 +254,3 @@ export const teamConfiguration = {
     { name: "Teams Ultra Max", planId: "ultra-max-1-8m" as const, ultraVariant: "x2" as const },
   ],
 } as const;
-
-export const subscriptionFaqs = [
-  ["How are characters counted?", "Usage is measured in characters from the text you submit and the generated translation. Reasoning characters count as output characters."],
-  ["Do unused characters roll over?", "No. Included monthly allowances reset each billing cycle and unused monthly allowances do not roll over."],
-  ["What happens when I reach my limit?", "Eligible paid plans use automatic overage fallback through your prepaid wallet. You can also purchase additional usage or upgrade your plan."],
-  ["Does translating into multiple languages count more than once?", "Yes. Characters in the source text are counted for each target language, and generated output characters count toward usage too."],
-  ["What is the difference between Standard, Pro, and Ultra?", "Standard is optimized for fast everyday work, Pro adds stronger reasoning and terminology verification, and Ultra adds maximum reasoning plus a full terminology and consistency audit."],
-  ["What is the difference between Pro and Pro Max?", "Pro Max includes 4,800,000 characters per month, higher image, dictation, transcription, voice, and web lookup allowances, and High Reasoning for LingoFusion Pro."],
-  ["Can I switch between plan options?", "Plan switching is handled by account billing when checkout integration is connected."],
-  ["Can I buy extra usage without upgrading?", "Yes. Additional usage can be purchased separately and paid from a prepaid balance when that billing flow is connected."],
-  ["Does purchased additional usage expire?", "No. Purchased additional usage does not expire. Included monthly usage is consumed first."],
-  ["Can teams mix different subscription levels?", "Yes. A team can mix Pro and Ultra seat types, with a minimum of two total members."],
-  ["Is API usage included in these subscriptions?", "No. Consumer subscription allowances and LingoFusion API usage are separate. API usage uses prepaid API credit and token-based pricing."],
-] as const;

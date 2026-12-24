@@ -1,8 +1,8 @@
-import { ArrowLeft, Building2, CheckCircle2, CreditCard, HelpCircle, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import { ArrowLeft, Building2, CheckCircle2, CreditCard, HelpCircle, ShieldCheck, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { browserApi, calculateGrossDeposit, getApiBaseUrl, shouldUseBrowserApi } from "../data/browserApi";
 import { formatUsd, humanizePlanId, pageQuery, withBasePath } from "../lib/utils";
-import { calculateUltraPrice, ULTRA_BASE_FEE, ULTRA_ENTERPRISE_THRESHOLD } from "../data/ultraConfig";
+import { calculateUltraPrice, ULTRA_BASE_FEE } from "../data/ultraConfig";
 import { FeeBreakdownModal } from "../components/FeeBreakdownModal";
 
 export function CheckoutPage({

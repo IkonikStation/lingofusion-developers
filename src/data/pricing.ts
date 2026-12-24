@@ -323,29 +323,6 @@ export const sidebarSections = [
   },
 ];
 
-export const navMenus = {
-  API: ["Overview", "Quickstart", "Models", "API Prices", "Subscription Prices"],
-  Models: [
-    AUTO_TRANSLATION_NAME,
-    "LingoFusion Ultra",
-    "LingoFusion Pro",
-    "ExplainFusion",
-    "LingoFusion",
-    "LingoFusion Lite",
-    "LingoFusion Decisions",
-    "LingoFusion Native Air",
-    "LingoFusion Native Core",
-    "LingoFusion Native Max",
-    "LingoFusion Spark",
-    "LingoFusion Transcribe",
-    "LingoFusion Live Transcribe",
-    "PDF text extraction",
-    "PDF editing and translation",
-  ],
-  Docs: ["Text generation", "Speech generation", "Image translation", "Dubbing", "Transcription"],
-  Resources: ["Changelog", "Support", "Status"],
-};
-
 export const pageSummaries: Record<string, string> = {
   Overview:
     "Build translation, text, speech, image, and dubbing workflows with one developer platform.",

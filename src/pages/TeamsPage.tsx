@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Shield, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Users } from "lucide-react";
 import { useState } from "react";
 import { priceForBillingInterval, subscriptionPlans, teamConfiguration } from "../data/subscriptions";
 import type { BillingInterval } from "../data/subscriptions";

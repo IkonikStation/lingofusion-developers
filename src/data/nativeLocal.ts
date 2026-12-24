@@ -1,5 +1,3 @@
-export const nativeLocalBaseUrl = "http://127.0.0.1:1234/v1";
-
 export type NativeModelId = "LingoFusion Native Air" | "LingoFusion Native Core" | "LingoFusion Native Max";
 
 export const nativeLocalModels: Record<NativeModelId, {
@@ -29,7 +27,3 @@ export const nativeLocalModels: Record<NativeModelId, {
     mac: ["Apple Silicon required: M1, M2, M3, M4, M5, or newer", "24 GB unified memory minimum", "32 GB+ unified memory recommended", "Integrated Apple Silicon GPU", "Intel Macs unsupported for LingoFusion Native Max", "20 GB minimum free storage", "25-30 GB free storage recommended"],
   },
 };
-
-export function isNativeModel(model: string) {
-  return model in nativeLocalModels;
-}

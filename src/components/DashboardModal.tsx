@@ -2,7 +2,6 @@ import {
   Activity,
   ArrowDownRight,
   ArrowUpRight,
-  BarChart3,
   Bell,
   ClipboardCopy,
   CreditCard,
@@ -16,9 +15,7 @@ import {
   Plus,
   ShieldCheck,
   Trash2,
-  Wallet,
   X,
-  Zap,
 } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { AuthUser } from "../data/auth";
@@ -281,10 +278,6 @@ async function api<T>(path: string, options?: RequestInit): Promise<T> {
   return body;
 }
 
-function tokenEstimate(text: string) {
-  return Math.max(1, Math.ceil(text.length / 4));
-}
-
 function downloadCsv(filename: string, rows: Record<string, string | number | boolean>[]) {
   const headers = Object.keys(rows[0] ?? {});
   const body = rows.map((row) =>
@@ -312,7 +305,6 @@ export function DashboardModal({
   const [tab, setTab] = useState(initialTab || "Overview");
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [createdSecret, setCreatedSecret] = useState("");
   const [editingKey, setEditingKey] = useState<ApiKey | null>(null);
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<ApiKey | null>(null);
   const [confirmRecharge, setConfirmRecharge] = useState(false);
@@ -700,21 +692,6 @@ export function DashboardModal({
             )}
             {data && (
               <>
-                {createdSecret && (
-                  <div className="mb-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-100">
-                    <p className="font-semibold">{tc("Copy this key now. It will not be shown again.")}</p>
-                    <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-                      <code className="min-w-0 flex-1 break-all rounded-md bg-white px-3 py-2 font-mono text-xs text-neutral-950 dark:bg-black/30 dark:text-amber-50">
-                        {createdSecret}
-                      </code>
-                      <ActionButton onClick={() => copyText(createdSecret, tc("Secret copied"))}>
-                        <ClipboardCopy className="h-4 w-4" />
-                        {tc("Copy")}
-                      </ActionButton>
-                    </div>
-                  </div>
-                )}
-
                 {tab === "Overview" && (
                   <Panel
                     title="Overview"

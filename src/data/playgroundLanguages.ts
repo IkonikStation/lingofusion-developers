@@ -349,8 +349,6 @@ export const dubbingLanguagesWithFlags: DubbingLanguage[] = [
   { name: "Zulu", flag: "🇿🇦", code: "zu" },
 ];
 
-export const dubbingLanguages: string[] = dubbingLanguagesWithFlags.map((item) => item.name);
-
 // Mini offers the 29 Multilingual v2 languages, with base tags for Dubbing v1.
 const miniLocales = new Set([
   "en-US", "ar", "bg", "zh", "hr", "cs", "da", "nl", "fil", "fi", "fr-FR",

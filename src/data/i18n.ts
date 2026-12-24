@@ -447,18 +447,3 @@ const resetTranslations: Record<LanguageCode, Record<string, string>> = {
     "This sets all fake money and account totals to $0, clears the ledger, request logs, usage stats, idempotency history, jobs, and reward claims. Projects and API keys stay available.": "Це встановить усі тестові гроші та підсумки акаунта на $0, очистить ledger, журнали запитів, статистику використання, історію ідемпотентності, jobs і заявки на винагороди. Проєкти та API-ключі залишаться доступними.",
   },
 };
-
-function translateWithGlossary(text: string, glossary: Record<string, string>) {
-  if (!text || !/[A-Za-z]/.test(text)) {
-    return text;
-  }
-
-  const entries = Object.entries(glossary).sort((a, b) => b[0].length - a[0].length);
-  let translated = text;
-
-  for (const [source, target] of entries) {
-    translated = translated.split(source).join(target);
-  }
-
-  return translated;
-}

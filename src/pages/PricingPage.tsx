@@ -7,7 +7,6 @@ import {
   Video,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import type { CSSProperties } from "react";
 import { formatCurrencyAmount } from "../data/currency";
 import type { CurrencyCode } from "../data/currency";
 import type { TranslationKey } from "../data/i18n";
@@ -16,7 +15,6 @@ import {
   AUTO_TRANSLATION_NAME,
   dubbingModels,
   imageModels,
-  modelDetails,
   musicModels,
   pdfModels,
   transcriptionModels,
@@ -30,7 +28,6 @@ import type { PricingLabels } from "../components/PricingCard";
 import { BlackFridaySpotlightCard } from "../components/PromoPrice";
 import {
   NumberField,
-  ReadOnlyField,
   SectionCalculator,
   SelectField,
 } from "../components/shared/FormFields";
@@ -94,11 +91,9 @@ const showcaseItems = [
 
 export function PricingPage({
   t,
-  onDashboard,
   onOpenModel,
 }: {
   t: (key: TranslationKey) => string;
-  onDashboard: () => void;
   onOpenModel: (model: string) => void;
 }) {
   const [textPricingMode, setTextPricingMode] = useState<TextPricingMode>(() => {
@@ -695,7 +690,7 @@ function MediaShowcase() {
       </p>
 
       <div className="mt-6 grid gap-6 md:grid-cols-2">
-        {showcaseItems.map((item, index) => {
+        {showcaseItems.map((item) => {
           const PlaceholderIcon = item.kind === "video" ? Play : ImageIcon;
           return (
             <div

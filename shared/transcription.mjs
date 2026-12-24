@@ -1,7 +1,3 @@
-export const TRANSCRIPTION_MODELS = Object.freeze({
-  'LingoFusion Transcribe': { upstream: 'gpt-transcribe', microsPerMinute: 10000 },
-  'LingoFusion Live Transcribe': { upstream: 'gpt-live-transcribe', microsPerMinute: 30000 },
-});
 export const AUDIO_RATE = 24000;
 export const FILE_AUDIO_RATE = 16000;
 export const MAX_LIVE_AUDIO_SECONDS = 180;

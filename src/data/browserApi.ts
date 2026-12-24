@@ -286,7 +286,6 @@ export function calculateTokenCost(
   completionTokens: number,
   inputPerMillion: number,
   outputPerMillion: number,
-  modelId?: string,
 ) {
   let p = Math.max(0, promptTokens);
   let c = Math.max(0, completionTokens);
@@ -598,7 +597,7 @@ function applyCharge(state: BrowserState, cost: number) {
   if (state.dashboard.user) {
     state.dashboard.user.balance_usd = account.paidBalance;
   }
-  syncCloudBalanceUpdate(account.paidBalance, -paidCharge);
+  syncCloudBalanceUpdate(-paidCharge);
 
 
 }
@@ -655,7 +654,7 @@ export async function syncCloudBalance(targetEmail?: string, targetUserId?: stri
   return null;
 }
 
-export function syncCloudBalanceUpdate(newBalance: number, deltaUsd?: number) {
+export function syncCloudBalanceUpdate(deltaUsd?: number) {
   const currentUser = getCurrentUser();
   const email = (currentUser.email || "").trim().toLowerCase();
   if (!email || email === "developer@lingofusion.dev") return;

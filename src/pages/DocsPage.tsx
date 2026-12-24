@@ -2,11 +2,8 @@ import {
   Activity,
   ArrowRight,
   BadgeDollarSign,
-  CheckCircle2,
   Copy,
-  ExternalLink,
   KeyRound,
-  Layers,
   Server,
   Terminal,
 } from "lucide-react";

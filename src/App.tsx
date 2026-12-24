@@ -423,7 +423,7 @@ export default function App() {
             >
               <div key={activePage} className="page-enter min-w-0">
                 {activePage === "Pricing" ? (
-                  <PricingPage t={t} onDashboard={() => setDashboardOpen(true)} onOpenModel={navigate} />
+                  <PricingPage t={t} onOpenModel={navigate} />
                 ) : activePage === "Ultra Builder" ? (
                   <AppSubscriptionGuide onApiPrices={() => navigate("API Prices")} initialModel="ultra" initialBilling={new URLSearchParams(window.location.search).get("billing") === "yearly" ? "yearly" : "monthly"} />
                 ) : activePage === "Models" ? (

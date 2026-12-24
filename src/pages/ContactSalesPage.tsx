@@ -1,4 +1,4 @@
-import { ArrowLeft, Building2, CheckCircle2, Mail, ShieldAlert, Sparkles } from "lucide-react";
+import { ArrowLeft, Building2, CheckCircle2, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { submitSalesRequest } from "../data/sales";
 import { pageQuery } from "../lib/utils";
